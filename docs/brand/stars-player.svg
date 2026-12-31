@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="512" height="512" role="img" aria-label="Stars Player">
+  <defs>
+    <clipPath id="mask"><rect x="18" y="18" width="72" height="72" rx="16"/></clipPath>
+    <linearGradient id="background" gradientUnits="userSpaceOnUse" x1="23" y1="100" x2="86" y2="12">
+      <stop offset="0" stop-color="#10377E"/><stop offset=".52" stop-color="#1764CA"/><stop offset="1" stop-color="#408CFF"/>
+    </linearGradient>
+    <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="80" cy="25" r="49">
+      <stop offset="0" stop-color="#69BCFF" stop-opacity=".8"/><stop offset=".54" stop-color="#51A8FF" stop-opacity=".337255"/><stop offset="1" stop-color="#51A8FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="note" gradientUnits="userSpaceOnUse" x1="43" y1="68" x2="64" y2="31">
+      <stop offset="0" stop-color="#CEE6FF"/><stop offset=".4" stop-color="#F2F8FF"/><stop offset="1" stop-color="#FFFFFF"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#mask)">
+    <rect width="108" height="108" fill="url(#background)"/>
+    <rect width="108" height="108" fill="url(#glow)"/>
+    <g transform="translate(-1.6 0) translate(54 54) scale(.82) translate(-54 -54)">
+      <path fill="url(#note)" d="M48,37 C48,35.6 48.9,34.5 50.3,34.1 L71.7,28.4 C73.5,27.9 75.2,29.2 75.2,31.1 L75.2,57.4 C75.2,63.3 70.9,67.7 65.5,68.1 C61.1,68.5 58,66.2 58,62.7 C58,58.9 61.4,55.7 66.1,55.1 C67.2,54.9 68.4,55 69.4,55.3 L69.4,39.9 L53.8,44.1 L53.8,65.4 C53.8,71.6 49.3,76.4 43.4,76.9 C38.8,77.3 35.5,74.9 35.5,71.2 C35.5,67.1 39.1,63.7 44.1,63 C45.5,62.8 46.8,62.9 48,63.3 Z"/>
+    </g>
+    <g transform="translate(-1.4 -.8) translate(36.4 42.6) scale(.78) translate(-36.4 -42.6)">
+      <path fill="#DAF1FF" d="M36.4,34.6 C37.8,39.6 39.4,41.2 44.4,42.6 C39.4,44 37.8,45.6 36.4,50.6 C35,45.6 33.4,44 28.4,42.6 C33.4,41.2 35,39.6 36.4,34.6 Z"/>
+    </g>
+    <g transform="translate(2.2 .8) translate(76.4 51.3) scale(.78) translate(-76.4 -51.3)">
+      <path fill="#BADEFF" d="M76.4,47 C77.1,49.7 78,50.6 80.7,51.3 C78,52 77.1,52.9 76.4,55.6 C75.7,52.9 74.8,52 72.1,51.3 C74.8,50.6 75.7,49.7 76.4,47 Z"/>
+    </g>
+  </g>
+</svg>

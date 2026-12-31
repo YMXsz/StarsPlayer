@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp" width="112" alt="Stars Player 图标">
+<img src="docs/brand/stars-player.svg" width="112" alt="Stars Player 图标">
 
 # Stars Player
 
