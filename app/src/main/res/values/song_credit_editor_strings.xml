@@ -1,0 +1,7 @@
+<resources>
+    <string name="song_credit_edit_roles">Edit Credit Roles</string>
+    <string name="song_credit_save_roles">Save</string>
+    <string name="song_credit_reset_roles">Restore Original Roles</string>
+    <string name="song_credit_custom_roles">Other roles</string>
+    <string name="song_credit_custom_hint">Separate roles using commas</string>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_credit_category_name">分类名称</string>
+    <string name="song_credit_person_name">人员名称</string>
+    <string name="song_credit_add_person">添加制作人员</string>
+    <string name="song_credit_remove_person">移除制作人员</string>
+    <string name="song_credit_remove_category">移除</string>
+    <string name="song_credit_add_category">添加分类</string>
+    <string name="song_credit_reset_page">重置此页面</string>
+</resources>

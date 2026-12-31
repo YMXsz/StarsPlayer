@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tablet_remove_top_tab">Remove from Tab Bar</string>
+    <string name="tablet_add_top_tab">Add to Tab Bar</string>
+    <string name="tablet_sidebar_restore">Restore</string>
+    <string name="tablet_sidebar_pins">Pins</string>
+    <string name="tablet_sidebar_edit_hint">Drag to customize items in the sidebar or tab bar.</string>
+    <string name="tablet_sidebar_all_playlists">All Playlists</string>
+</resources>

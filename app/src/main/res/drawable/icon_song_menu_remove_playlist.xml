@@ -1,0 +1,7 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <!-- Subpixel circle/ring and rounded bar fitted to frame 32.0 of the playlist menu recording. -->
+    <path android:fillColor="#FF000000" android:fillType="evenOdd"
+        android:pathData="M0.463,12 A11.537,11.537 0 1 0 23.537,12 A11.537,11.537 0 1 0 0.463,12 Z M2.938,12 A9.062,9.062 0 1 0 21.062,12 A9.062,9.062 0 1 0 2.938,12 Z M8.138,10.95 H16.175 A1.113,1.113 0 0 1 16.175,13.175 H8.138 A1.113,1.113 0 0 1 8.138,10.95 Z" />
+</vector>

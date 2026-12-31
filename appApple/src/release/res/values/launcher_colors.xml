@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="launcher_deep">#F1F1F4</color>
+    <color name="launcher_blue">#FBFBFD</color>
+    <color name="launcher_bright">#FFFFFF</color>
+    <color name="launcher_glow_near">#B3FFFFFF</color>
+    <color name="launcher_glow_mid">#44FFFFFF</color>
+    <color name="launcher_glow_far">#00FFFFFF</color>
+    <color name="launcher_note_low">#202025</color>
+    <color name="launcher_note_mid">#101014</color>
+    <color name="launcher_note_high">#08080A</color>
+    <color name="launcher_star">#232329</color>
+    <color name="launcher_glint">#515159</color>
+</resources>

@@ -1,0 +1,12 @@
+This module contains source code from Glasmio 0.1.6:
+https://github.com/NEORUAA/Glasmio
+
+Glasmio is licensed under the Apache License, Version 2.0. The navigation
+bar has been modified to retain its accent color and support continuous
+dragging from its compact state.
+ 
+The tablet TabSidebarMotion, its analytic HeaderSpring/HeaderTrack tracks, and
+TabSidebarContentPreview are adapted from upstream Glasmio revision feb8044
+(https://github.com/NEORUAA/Glasmio/tree/feb8044), under the same Apache-2.0
+license. They are extracted from the scaffold into this module as independently
+reusable motion/preview components; unrelated scaffold behavior is excluded.

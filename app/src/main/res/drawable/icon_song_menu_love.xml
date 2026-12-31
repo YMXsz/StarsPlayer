@@ -1,0 +1,6 @@
+<!-- Silhouette traced from the supplied song menu reference. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp" android:height="20dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#FF000000" android:fillType="evenOdd"
+        android:pathData="M24.00,5.07 L23.00,5.50 21.83,7.50 18.72,17.50 18.00,18.04 6.00,18.13 4.43,19.50 4.45,20.50 5.16,21.50 14.67,28.50 14.25,31.50 11.53,39.50 11.40,41.50 12.00,42.48 13.00,42.78 15.00,41.85 24.00,35.28 33.00,41.85 35.00,42.76 36.00,42.52 36.65,41.50 36.50,39.50 33.80,31.50 33.33,28.50 42.83,21.50 43.58,20.50 43.60,19.50 42.00,18.14 30.00,18.01 29.32,17.50 26.23,7.50 25.00,5.56 Z" />
+</vector>

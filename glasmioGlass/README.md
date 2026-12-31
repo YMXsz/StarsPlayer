@@ -1,0 +1,1 @@
+Local source of Glasmio Glass 0.1.6 (Apache 2.0), https://github.com/neoruaa/Glasmio. Native JNI binaries from the corresponding published AAR. Stars Player adjusts light Regular material headroom and optical shoulder; all other paths preserve upstream behavior.

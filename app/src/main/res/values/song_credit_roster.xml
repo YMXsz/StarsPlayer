@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_credit_category_name">Category name</string>
+    <string name="song_credit_person_name">Person name</string>
+    <string name="song_credit_add_person">Add Person</string>
+    <string name="song_credit_remove_person">Remove Person</string>
+    <string name="song_credit_remove_category">Remove</string>
+    <string name="song_credit_add_category">Add Category</string>
+    <string name="song_credit_reset_page">Reset This Page</string>
+</resources>

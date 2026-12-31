@@ -1,0 +1,7 @@
+<resources>
+    <string name="song_credit_edit_roles">编辑制作人员标签</string>
+    <string name="song_credit_save_roles">保存</string>
+    <string name="song_credit_reset_roles">恢复原始标签</string>
+    <string name="song_credit_custom_roles">其他标签</string>
+    <string name="song_credit_custom_hint">使用顿号分隔多个标签</string>
+</resources>

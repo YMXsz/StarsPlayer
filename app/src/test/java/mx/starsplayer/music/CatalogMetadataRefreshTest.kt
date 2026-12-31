@@ -1,0 +1,106 @@
+package mx.starsplayer.music
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CatalogMetadataRefreshTest {
+    private val labels = MissingMusicLabels("Unknown Song", "Unknown Artist", "Unknown Album")
+    private val indexed = DeviceSong(7959, "The Blessing", listOf("YOASOBI"), 240_000, 17, "The Blessing - Single")
+    private val stamp = CatalogMetadataStamp(100, 8192, 4, "/Music/track.m4a", 100_000, 8192)
+    private fun row(
+        track: DeviceSong = indexed,
+        fileStamp: CatalogMetadataStamp = stamp,
+        ambiguousTitle: Boolean = false,
+        ambiguousAlbum: Boolean = false,
+    ) = PendingCatalogMetadata(track, "track.m4a", fileStamp, ambiguousTitle, ambiguousAlbum)
+
+    @Test fun fileTagsOverrideNormalLookingButStaleIndexedTitleAndAlbum() {
+        val displayed = row().display(CatalogTextTags("\u795D\u798F", "\u795D\u798F - Single"), labels)
+        assertEquals("\u795D\u798F", displayed.title)
+        assertEquals("\u795D\u798F - Single", displayed.album)
+        assertEquals(indexed.artists, displayed.artists)
+        assertEquals(indexed.id, displayed.id)
+        assertEquals(indexed.albumId, displayed.albumId)
+        assertFalse(displayed.albumTitleMissing)
+        assertEquals(listOf(displayed), rankHubSearch(HubCatalog(listOf(displayed)), "\u795D\u798F").tracks)
+    }
+
+    @Test fun modifiedFileInvalidatesCacheEvenWhenMediaStoreGenerationIsStale() {
+        val edited = stamp.copy(fileModified = 102_345)
+        assertFalse(stamp.indexedFileChanged)
+        assertTrue(edited.indexedFileChanged)
+        assertTrue(row(fileStamp = edited).needsImmediateRead)
+        assertNotEquals(stamp.fingerprint("db-v1"), edited.fingerprint("db-v1"))
+        assertNotEquals(edited.fingerprint("db-v1"), edited.copy(generation = 5).fingerprint("db-v1"))
+        assertNotEquals(edited.fingerprint("db-v1"), edited.fingerprint("db-v2"))
+        assertTrue(stamp.copy(fileSize = 8193).indexedFileChanged)
+        assertNull(CatalogMetadataStamp(0, 0, 0, null, 0, 0).fingerprint("db-v1"))
+        assertFalse(row().needsImmediateRead)
+    }
+
+    @Test fun absentTagsKeepReliableIndexValuesButNotFilenameFallbacks() {
+        assertEquals(indexed, row().display(CatalogTextTags(null, null), labels).copy(missingLabels = indexed.missingLabels))
+        val ambiguous = row(ambiguousTitle = true, ambiguousAlbum = true)
+        assertTrue(ambiguous.needsImmediateRead)
+        val empty = ambiguous.display(CatalogTextTags(null, null), labels)
+        assertEquals(labels.song, empty.title)
+        assertEquals(labels.album, empty.album)
+        assertTrue(empty.albumTitleMissing)
+        // A transient provider/file-open failure is different from a successfully
+        // decoded missing tag; keep the indexed information available and retry later.
+        assertEquals(indexed.title, ambiguous.display(null, labels).title)
+    }
+
+    @Test fun cacheRoundTripRetainsExplicitTitleAndNullableFields() {
+        val tags = CatalogTextTags("Title | \u795D\u798F: Mix", null)
+        assertEquals(tags, CatalogTextTags.decode(tags.encode()))
+        assertEquals(CatalogTextTags(null, ""), CatalogTextTags.decode(CatalogTextTags(null, "").encode()))
+        assertNull(CatalogTextTags.decode("invalid"))
+    }
+
+    @Test fun missingVendorArtistsReadActualTagsEvenWhenFileStampMatches() {
+        val weak = indexed.copy(artists = listOf("<unknown>"))
+        val candidate = row(track = weak)
+        assertTrue(candidate.needsImmediateRead)
+        val repaired = candidate.display(CatalogTextTags(null, null, "Lead\u0000Guest", "Album Artist"), labels)
+        assertEquals(indexed.title, repaired.title)
+        assertEquals(listOf("Lead", "Guest"), repaired.artists)
+        assertEquals("Album Artist", repaired.albumArtist)
+        assertEquals(repaired, rankHubSearch(HubCatalog(listOf(repaired)), "Lead").tracks.single())
+    }
+
+    @Test fun successfulEmbeddedReadRepairsAnAmbiguousFilenameAndUnknownArtist() {
+        val weak = indexed.copy(title = "track", album = "", artists = emptyList())
+        val candidate = row(track = weak, ambiguousTitle = true, ambiguousAlbum = true)
+        val tags = CatalogTextTags("Actual Song", "Actual Album", "Actual Singer", "Album Artist")
+        val displayed = candidate.display(tags, labels)
+        assertEquals("Actual Song", displayed.title)
+        assertEquals("Actual Singer", displayed.artist)
+        assertEquals("Actual Album", displayed.album)
+        assertEquals(displayed, rankHubSearch(HubCatalog(listOf(displayed)), "Actual Song").tracks.single())
+        assertEquals(labels.song, candidate.display(CatalogTextTags(null, null), labels).title)
+        assertEquals(tags, CatalogTextTags.decode(tags.encode()))
+        assertNull(CatalogTextTags.decode("~|~")) // schema-v1 values must not be reused
+    }
+
+    @Test fun complementarySourcesFillOnlyTheirMissingFields() {
+        val native = CatalogTextTags("Source title", null, null, "Source album artist")
+        val alternative = CatalogTextTags("Other title", "Actual album", "Actual artist", "Other album artist")
+        assertEquals(CatalogTextTags("Source title", "Actual album", "Actual artist", "Source album artist"),
+            native.fillMissing(alternative))
+    }
+
+    @Test fun refreshedSnapshotUpdatesSamePlayingAndHistoryIdentitiesWithoutReplacingQueue() {
+        val next = indexed.copy(id = 7960, title = "Next Song")
+        val updated = row().display(CatalogTextTags("\u795D\u798F", null), labels)
+        val queue = PlaybackQueue(order = listOf(indexed, next), history = listOf(indexed))
+        val refreshed = queue.refresh(listOf(updated, next), newMediaIds = emptySet())
+        assertEquals(updated, refreshed.current)
+        assertEquals(listOf(next), refreshed.upcoming)
+        assertEquals(listOf(updated), refreshed.history)
+    }
+}

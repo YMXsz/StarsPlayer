@@ -1,0 +1,21 @@
+<resources>
+    <string name="song_credits_view_lyrics">View Lyrics</string>
+    <string name="song_credits_performers">Performing Artists</string>
+    <string name="song_credits_composition">Composition and Lyrics</string>
+    <string name="song_credits_production">Production and Engineering</string>
+    <string name="song_credits_audio_quality">Available Audio Quality</string>
+    <string name="song_credit_artist">Artist</string>
+    <string name="song_credit_performer">Performer</string>
+    <string name="song_credit_vocal">Vocals</string>
+    <string name="song_credit_conductor">Conductor</string>
+    <string name="song_credit_composer">Composer</string>
+    <string name="song_credit_lyricist">Lyricist</string>
+    <string name="song_credit_songwriter">Songwriter</string>
+    <string name="song_credit_arranger">Arranger</string>
+    <string name="song_credit_producer">Producer</string>
+    <string name="song_credit_engineer">Engineer</string>
+    <string name="song_credit_mixer">Mixing Engineer</string>
+    <string name="song_credit_mastering">Mastering Engineer</string>
+    <string name="song_credit_remixer">Remixer</string>
+    <string name="song_credit_other">Contributor</string>
+    <string name="song_credit_harmony">Backing vocals</string></resources>

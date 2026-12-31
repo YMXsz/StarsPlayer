@@ -1,0 +1,8 @@
+# Lyrics annotation control and playlist title (2026-12-25)
+
+- Translation/pronunciation control is hosted with player controls, not the scrolling lyric list. Availability drives its independent 180 ms fade; panel folding uses the same controls motion.
+- Preserve the Glasmio optical surface with scoped edge/shadow alpha adjustment. The 33 dp menu source uses fixed press geometry and a critically damped, clamped landing (only this menu). Other menus retain their original motion.
+- The `FixedMenuSourceLandingTest` checks source dimensions and zoom after the closing morph reaches its source. Device recording at 30 fps confirmed the menu reaches the circular source without a subsequent size bounce. Tested with local paused playback.
+- User confirmed both places: remove duplicate titles from DiscoveryPlaylistArtwork banner and square covers, and from generated/full-bleed playlist detail artwork. Retain card external title, banner description and the single normal detail label above play controls. Recommendation home artwork remains unchanged.
+- Device Debug verification: inspected the exact 华语音乐精选 Browse card, retaining external title and final concise description 精选华语音乐作品。 without central overlay. Opened its detail to confirm only the normal title remains. Also checked 原声精选 and 游戏世界漫游. Screen turned off after testing.
+- Unit tests: app 523, Glasmio Glass 11, LyricKt 269; zero failures/errors.

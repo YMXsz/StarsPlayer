@@ -1,0 +1,8 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="47" android:viewportHeight="47">
+    <!-- Subpixel geometry fitted to the 2026-12-22 Apple Music reference screenshot.
+         Round paths replace the old raster-stair-step contours; cutouts stay transparent. -->
+    <path android:fillColor="#FF000000" android:fillType="evenOdd"
+        android:pathData="M0.15,13.363 A11.631,11.631 0 1 0 23.413,13.363 A11.631,11.631 0 1 0 0.15,13.363 Z M10.287,7.394 A1.462,1.462 0 0 1 13.212,7.394 V11.931 H17.656 A1.462,1.462 0 0 1 17.656,14.856 H13.212 V19.394 A1.462,1.462 0 0 1 10.287,19.394 V14.856 H5.844 A1.462,1.462 0 0 1 5.844,11.931 H10.287 Z M29.031,5.331 H44.938 A1.906,1.906 0 0 1 44.938,9.144 H29.031 A1.906,1.906 0 0 1 29.031,5.331 Z M28.938,17.519 H45.063 A1.813,1.813 0 0 1 45.063,21.144 H28.938 A1.813,1.813 0 0 1 28.938,17.519 Z M2,29.425 H44.969 A1.875,1.875 0 0 1 44.969,33.175 H2 A1.875,1.875 0 0 1 2,29.425 Z M2.125,41.331 H44.875 A1.969,1.969 0 0 1 44.875,45.269 H2.125 A1.969,1.969 0 0 1 2.125,41.331 Z" />
+</vector>

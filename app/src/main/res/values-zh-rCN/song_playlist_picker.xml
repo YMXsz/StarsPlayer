@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_playlist_picker_all">所有播放列表</string>
+    <string name="song_playlist_picker_search">在播放列表中查找</string>
+    <string name="song_playlist_picker_add_to">添加到...</string>
+    <string name="song_playlist_picker_select">选择播放列表</string>
+</resources>

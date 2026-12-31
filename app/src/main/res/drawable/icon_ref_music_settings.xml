@@ -1,0 +1,8 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="23dp" android:height="23dp" android:viewportWidth="32" android:viewportHeight="32">
+    <!-- Fine gear teeth, ring and three spokes traced from the music settings reference. -->
+    <path android:strokeColor="#FF000000" android:strokeWidth="1.65" android:strokeLineCap="round"
+        android:pathData="M29.55,16.00 L31.00,16.00 M29.09,19.51 L30.49,19.88 M27.73,22.77 L28.99,23.50 M25.58,25.58 L26.61,26.61 M22.78,27.73 L23.50,28.99 M19.51,29.09 L19.88,30.49 M16.00,29.55 L16.00,31.00 M12.49,29.09 L12.12,30.49 M9.23,27.73 L8.50,28.99 M6.42,25.58 L5.39,26.61 M4.27,22.77 L3.01,23.50 M2.91,19.51 L1.51,19.88 M2.45,16.00 L1.00,16.00 M2.91,12.49 L1.51,12.12 M4.27,9.23 L3.01,8.50 M6.42,6.42 L5.39,5.39 M9.22,4.27 L8.50,3.01 M12.49,2.91 L12.12,1.51 M16.00,2.45 L16.00,1.00 M19.51,2.91 L19.88,1.51 M22.78,4.27 L23.50,3.01 M25.58,6.42 L26.61,5.39 M27.73,9.22 L28.99,8.50 M29.09,12.49 L30.49,12.12"/>
+    <path android:strokeColor="#FF000000" android:strokeWidth="2.05" android:strokeLineCap="round"
+        android:pathData="M29.1,16 A13.1,13.1 0,1 1,2.9 16 A13.1,13.1 0,1 1,29.1 16 Z M16,16 L28.9,16 M16,16 L9.55,4.83 M16,16 L9.55,27.17"/>
+</vector>

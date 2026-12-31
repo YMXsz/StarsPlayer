@@ -1,0 +1,48 @@
+# Third-party notices
+
+LyricKt as a whole is distributed under GNU Affero General Public License version 3 only (`AGPL-3.0-only`). See [LICENSE](LICENSE).
+
+## Apple Music-like Lyrics (AMLL)
+
+This version of LyricKt (2026-11-30) contains modifications to AMLL Core. It adapts the AMLL source vendored by MusicPlus (`vendor/amll`) from TypeScript and browser animation APIs to Kotlin and Android. The adaptations include per-word lift and emphasis, interlude dots, lyric entry and highlighting rules, and text layout behavior. The Android implementation uses the host playback clock and Android views and drawing APIs.
+
+AMLL Core is distributed under `AGPL-3.0-only`. See the [AMLL upstream project](https://github.com/amll-dev/applemusic-like-lyrics) and the [full license](LICENSE).
+
+## bezier-easing
+
+`AmllWordMotion.kt` adapts the cubic Bézier inverse solver from [bezier-easing](https://github.com/gre/bezier-easing), version 3.2.0, under the MIT License.
+
+```text
+Copyright (c) 2014 Gaëtan Renaudeau
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+```
+
+## Apache-2.0
+
+The Gradle Wrapper scripts and JAR are distributed under [Apache License 2.0](licenses/Apache-2.0.txt). The earlier Fantastic-Android code released under Apache-2.0 remains available under that license in its original distribution.
+
+## Selective LyricKt update (2026-12-31)
+
+StarsPlayer retains its customized legacy engine based on LyricKt 5e09ab4. Selected improvements from [LyricKt 3d77374](https://github.com/Zennmn/LyricKt/tree/3d773743c3e928061b81d4c2637004fa6670f069) include TTML time units, punctuation-aware Ruby alignment, stable primary line breaks when annotations fit, lyric-offset refresh and media-time seek conversion, and confirmed playback-reader rewind handling. No wholesale motion, palette, font, or host replacement is included.
+
+Copyright (C) 2026 the MelismaKit contributors. LyricKt 3d77374 acknowledges [MelismaKit a8313e30](https://github.com/kmgcc/melismakit/tree/a8313e30cb41cde2d37487edbbe121c6defaf6fc) under AGPL-3.0-only, via AM++ cb326d51. This selective update retains the applicable original [MelismaKit notice](licenses/MelismaKit-NOTICE.txt) and [AGPL license](LICENSE), including for the annotation-break adaptation. See the upstream notices for the complete scope of its separate motion adaptations.

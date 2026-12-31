@@ -1,0 +1,7 @@
+# Playlist exit palette regression (2026-12-25)
+
+- Reproduction: Browse → 原声配乐精选; horizontal swipe from inside the top area, x=180 to x=1020 on a 1260px viewport, 1200ms, release while roughly one third of the page is still on-screen.
+- Old Debug recording `dismiss-third-before.mp4`: the outgoing gradient remained during tracking but disappeared abruptly on commit, leaving a flat dark-purple color while the final part of the detail was still visible. Static HDR recording control separately demonstrated SDR tone mapping; the abrupt gradient removal is not that recording artifact.
+- Root cause: destination changes reassign shared chrome palette before all outgoing route content has been removed. Entry content can retain old lambda route references. Palette resolution now uses a route-keyed map and each mounted detail retains its last valid palette until disposal. Real palette changes still apply; empty/first-add/favorites remain on normal theme. No changes to gesture, springs, status bar, or HDR.
+- New Debug after identical gesture: `dismiss-third-after.mp4` preserves the original gradient until the detail leaves the screen. Also verified 华语音乐精选 short swipe cancel and committed close (`dismiss-other-after.mp4`). Device display put to sleep after verification.
+- `LocalPlaylistDetailTest.releasedChromePaletteDoesNotRemoveTheOutgoingPlaylistGradient` covers lost incoming palette, genuine replacement and neutral page. All 804 unit tests passed.

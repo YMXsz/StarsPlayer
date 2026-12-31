@@ -1,0 +1,18 @@
+<resources>
+    <string name="song_lyrics_view_title">View Lyrics</string>
+    <string name="song_lyrics_share">Share Lyrics</string>
+    <string name="song_lyrics_creators">Written by: %1$s</string>
+    <string name="song_lyrics_show_translation">Show Translation</string>
+    <string name="song_lyrics_hide_translation">Hide Translation</string>
+    <string name="song_lyrics_annotation_options">Lyrics Language Options</string>
+    <string name="song_lyrics_show_pronunciation">Show Pronunciation</string>
+    <string name="song_lyrics_hide_pronunciation">Hide Pronunciation</string>
+    <string name="lyric_share_selected">%1$d lines selected</string>
+    <string name="lyric_share_count">%1$d/%2$d characters</string>
+    <string name="lyric_share_more">More</string>
+    <string name="lyric_share_song">Share Song</string>
+    <string name="lyric_share_replace_title">Replace Previous Selection?</string>
+    <string name="lyric_share_replace_message">This line exceeds the character limit and cannot be added to your previous selection.</string>
+    <string name="lyric_share_replace">Replace</string>
+    <string name="lyric_share_too_long">This line exceeds the character limit.</string>
+</resources>

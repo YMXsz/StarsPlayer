@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_playlist_picker_all">All Playlists</string>
+    <string name="song_playlist_picker_search">Find in Playlists</string>
+    <string name="song_playlist_picker_add_to">Add to…</string>
+    <string name="song_playlist_picker_select">Select Playlists</string>
+</resources>

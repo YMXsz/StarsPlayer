@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tablet_remove_top_tab">从标签栏移除</string>
+    <string name="tablet_add_top_tab">添加到标签栏</string>
+    <string name="tablet_sidebar_restore">还原</string>
+    <string name="tablet_sidebar_pins">置顶项</string>
+    <string name="tablet_sidebar_edit_hint">拖移以自定义侧栏或标签页栏中的项目。</string>
+    <string name="tablet_sidebar_all_playlists">所有播放列表</string>
+</resources>

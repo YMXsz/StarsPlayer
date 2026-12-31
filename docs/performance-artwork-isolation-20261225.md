@@ -1,0 +1,14 @@
+# Artwork isolation A/B/A/B – 2026-12-25 18:41-18:47
+
+Same isolated R8 perfRelease APK, vivo V2426A. Fresh process for each run, speed-profile compiled once, same local library, no changes to system refresh rate or installed signed production APK. Only the central artwork loader changed: in no-art mode all non-null image requests get a single opaque 448px uniform bitmap; real image geometry, titles, list rows, toolbar and bottom glass rendering remain active. Prefetch also short-circuits. Mode verified by PID log and/or visual grey pixel check; screenshots of actual album grid saved for each trial. Production MainActivity.kt and ArtworkLoading.kt restored exact hashes immediately after build (before test). This is a diagnostic, not a production proposal.
+
+| Run | Tabs misses/frames peak ms | Album scroll 1 | Album scroll 2 | Playlist collection |
+|---|---:|---:|---:|---:|
+| A1 real |34/468 116.31|12/359 88.82|4/378 58.51|17/289 41.94|
+| B1 flat |5/495 51.95|0/380 33.87|1/378 35.01|8/289 39.79|
+| A2 real |25/475 62.59|0/377 33.58|3/375 43.26|8/288 47.71|
+| B2 flat |8/491 60.39|2/376 33.41|4/377 44.66|5/292 37.57|
+
+Tabs 59/943 real vs 13/986 flat; >50ms frames 12 vs 4. Album 19/1489 vs 7/1511 but A2 first pass was already 0 misses, so less consistent. Playlist collection 25/577 vs 13/581, still misses in both conditions. Resolved image decoder paths in tab trace: real 10 decodes/33.45 and 36.48 ms cumulative, flat 0. RenderThread prepareTree real 499/513 calls, 791.86/815.87ms vs flat 530/527 calls,835.63/851.79ms. Real waitForBufferRelease peak 24.16/20.19ms vs flat 5.32/6.20ms; total 417.53/365.64 vs 323.27/195.89ms. GPU readback count 12 in all four tab traces. Actual RenderThread running totals and readback counts did not collapse with flat art. Flat mode changes texture content and eliminates decoding/upload, reveal, and color variability in glass sampling combined; it cannot isolate which of these causes the improvement. A1 had a baseline JIT event 34.76ms off main thread; real/noart variation includes scheduling. Thus real artwork-related work is a reproducible contributor to the tested tab condition, not sufficient cause for all remaining jank. Larger artwork cache and targeted prefetch already failed stable end-to-end improvement; do not deliver flat images, drop visual quality, or enlarge cache blindly.
+
+Next isolate only top toolbar page sampling while preserving real covers, title/status mask, bottom glass, geometry and navigation. Also test same-effect derived visibility/settled booleans inspired by Glasmio PR20. No synthetic visual mode is retained in production.

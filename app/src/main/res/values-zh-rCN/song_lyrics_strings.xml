@@ -1,0 +1,18 @@
+<resources>
+    <string name="song_lyrics_view_title">查看歌词</string>
+    <string name="song_lyrics_share">分享歌词</string>
+    <string name="song_lyrics_creators">创作者：%1$s</string>
+    <string name="song_lyrics_show_translation">显示翻译</string>
+    <string name="song_lyrics_hide_translation">隐藏翻译</string>
+    <string name="song_lyrics_annotation_options">&#x6B4C;&#x8BCD;&#x8BED;&#x8A00;&#x9009;&#x9879;</string>
+    <string name="song_lyrics_show_pronunciation">&#x663E;&#x793A;&#x53D1;&#x97F3;</string>
+    <string name="song_lyrics_hide_pronunciation">&#x9690;&#x85CF;&#x53D1;&#x97F3;</string>
+    <string name="lyric_share_selected">&#24050;&#36873;&#25321; %1$d &#34892;</string>
+    <string name="lyric_share_count">%1$d/%2$d &#20010;&#23383;&#31526;</string>
+    <string name="lyric_share_more">&#26356;&#22810;</string>
+    <string name="lyric_share_song">&#20998;&#20139;&#27468;&#26354;</string>
+    <string name="lyric_share_replace_title">替换之前的所选内容?</string>
+    <string name="lyric_share_replace_message">此行超出字符数限制，无法添加到之前的所选内容。</string>
+    <string name="lyric_share_replace">替换</string>
+    <string name="lyric_share_too_long">此行超出字符数限制，无法分享。</string>
+</resources>

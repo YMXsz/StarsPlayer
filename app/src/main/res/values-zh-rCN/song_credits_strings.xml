@@ -1,0 +1,21 @@
+<resources>
+    <string name="song_credits_view_lyrics">&#x67E5;&#x770B;&#x6B4C;&#x8BCD;</string>
+    <string name="song_credits_performers">&#x51FA;&#x6F14;&#x827A;&#x4EBA;</string>
+    <string name="song_credits_composition">&#x4F5C;&#x66F2;&#x548C;&#x4F5C;&#x8BCD;</string>
+    <string name="song_credits_production">&#x5236;&#x4F5C;&#x548C;&#x5DE5;&#x7A0B;</string>
+    <string name="song_credits_audio_quality">&#x53EF;&#x7528;&#x97F3;&#x9891;&#x8D28;&#x91CF;</string>
+    <string name="song_credit_artist">&#x827A;&#x4EBA;</string>
+    <string name="song_credit_performer">&#x8868;&#x6F14;&#x8005;</string>
+    <string name="song_credit_vocal">&#x58F0;&#x4E50;</string>
+    <string name="song_credit_conductor">&#x6307;&#x6325;</string>
+    <string name="song_credit_composer">&#x4F5C;&#x66F2;&#x5BB6;</string>
+    <string name="song_credit_lyricist">&#x4F5C;&#x8BCD;</string>
+    <string name="song_credit_songwriter">&#x8BCD;&#x66F2;&#x4F5C;&#x8005;</string>
+    <string name="song_credit_arranger">&#x7F16;&#x66F2;</string>
+    <string name="song_credit_producer">&#x5236;&#x4F5C;&#x4EBA;</string>
+    <string name="song_credit_engineer">&#x5F55;&#x97F3;&#x5E08;</string>
+    <string name="song_credit_mixer">&#x6DF7;&#x97F3;&#x5E08;</string>
+    <string name="song_credit_mastering">&#x6BCD;&#x5E26;&#x5DE5;&#x7A0B;&#x5E08;</string>
+    <string name="song_credit_remixer">&#x91CD;&#x6DF7;&#x97F3;&#x4EBA;</string>
+    <string name="song_credit_other">&#x5DE5;&#x4F5C;&#x4EBA;&#x5458;</string>
+    <string name="song_credit_harmony">&#x548C;&#x58F0;</string></resources>
