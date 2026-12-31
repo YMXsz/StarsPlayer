@@ -6,7 +6,7 @@
 
 **让音乐成为界面本身。**
 
-一款注重视觉体验、逐字歌词动画和音乐资料库管理的 Android 音乐播放器。
+一款注重视觉体验、逐字歌词动画和资料库管理的Apple Music音乐播放器。
 
 `Android 12+` · `Kotlin` · `Jetpack Compose` · `1.0.0-beta.1`
 
@@ -39,8 +39,6 @@
   <img src="docs/screenshots/tablet-lyrics.jpg" width="96%" alt="平板横屏双栏歌词">
   <p><sub>封面、播放控制与实时歌词同屏</sub></p>
 </div>
-
-以上截图为 Stars Player 实机测试画面；平板布局使用 4:3 测试分辨率。展示曲目、歌词及专辑插画属于各自权利人，不随应用提供音乐文件。
 
 ## 功能
 

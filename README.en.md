@@ -6,7 +6,7 @@
 
 **Music, in focus.**
 
-An Android music player built around immersive visuals, native timed lyrics, and an organized music library.
+An Apple Music-style music player focused on visual experience, word-by-word lyric animations, and music library management.
 
 `Android 12+` · `Kotlin` · `Jetpack Compose` · `1.0.0-beta.1`
 
@@ -31,8 +31,6 @@ An Android music player built around immersive visuals, native timed lyrics, and
   <img src="docs/screenshots/tablet-lyrics.jpg" width="96%" alt="Landscape player with lyrics">
   <p><sub>Lyrics and artwork in a dual-pane layout</sub></p>
 </div>
-
-These are actual test-device screenshots, with a 4:3 simulated tablet display. Music, lyrics and artwork shown belong to their respective rights holders; songs are not bundled with the app.
 
 ## Features
 
