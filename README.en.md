@@ -6,7 +6,7 @@
 
 **Music, in focus.**
 
-An Apple Music-style music player focused on visual experience, word-by-word lyric animations, and music library management.
+An Apple Music-inspired Android music player focused on visual experience, word-by-word lyric animations, and music library management.
 
 `Android 12+` · `Kotlin` · `Jetpack Compose` · `1.0.0-beta.1`
 
@@ -19,16 +19,16 @@ An Apple Music-style music player focused on visual experience, word-by-word lyr
 ## Screenshots
 
 <div align="center">
-  <img src="docs/screenshots/phone-home.jpg" width="23%" alt="Home">
-  <img src="docs/screenshots/phone-player.jpg" width="23%" alt="Now Playing">
-  <img src="docs/screenshots/phone-lyrics.jpg" width="23%" alt="Timed lyrics">
-  <img src="docs/screenshots/phone-album.jpg" width="23%" alt="Album detail">
+  <img src="docs/screenshots/phone-home.png" width="23%" alt="Home">
+  <img src="docs/screenshots/phone-player.png" width="23%" alt="Now Playing">
+  <img src="docs/screenshots/phone-lyrics.png" width="23%" alt="Timed lyrics">
+  <img src="docs/screenshots/phone-album.png" width="23%" alt="Album detail">
   <p><sub>Home · Now Playing · Lyrics · Album detail</sub></p>
-  <img src="docs/screenshots/tablet-library.jpg" width="96%" alt="Tablet library with sidebar">
+  <img src="docs/screenshots/tablet-library.png" width="96%" alt="Tablet library with sidebar">
   <p><sub>Tablet library and sidebar navigation</sub></p>
-  <img src="docs/screenshots/tablet-queue.jpg" width="96%" alt="Landscape player with queue">
+  <img src="docs/screenshots/tablet-queue.png" width="96%" alt="Landscape player with queue">
   <p><sub>Dual-pane landscape playback and queue</sub></p>
-  <img src="docs/screenshots/tablet-lyrics.jpg" width="96%" alt="Landscape player with lyrics">
+  <img src="docs/screenshots/tablet-lyrics.png" width="96%" alt="Landscape player with lyrics">
   <p><sub>Lyrics and artwork in a dual-pane layout</sub></p>
 </div>
 

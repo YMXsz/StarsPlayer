@@ -6,7 +6,7 @@
 
 **让音乐成为界面本身。**
 
-一款注重视觉体验、逐字歌词动画和资料库管理的Apple Music音乐播放器。
+一款注重视觉体验、逐字歌词动画和资料库管理的类Apple Music风格Android音乐播放器。
 
 `Android 12+` · `Kotlin` · `Jetpack Compose` · `1.0.0-beta.1`
 
@@ -21,10 +21,10 @@
 ### 手机
 
 <div align="center">
-  <img src="docs/screenshots/phone-home.jpg" width="23%" alt="主页推荐与玻璃导航栏">
-  <img src="docs/screenshots/phone-player.jpg" width="23%" alt="正在播放与专辑封面">
-  <img src="docs/screenshots/phone-lyrics.jpg" width="23%" alt="逐字歌词、日语音译及翻译">
-  <img src="docs/screenshots/phone-album.jpg" width="23%" alt="专辑详情与动态取色">
+  <img src="docs/screenshots/phone-home.png" width="23%" alt="主页推荐与玻璃导航栏">
+  <img src="docs/screenshots/phone-player.png" width="23%" alt="正在播放与专辑封面">
+  <img src="docs/screenshots/phone-lyrics.png" width="23%" alt="逐字歌词、日语音译及翻译">
+  <img src="docs/screenshots/phone-album.png" width="23%" alt="专辑详情与动态取色">
 </div>
 
 <p align="center"><sub>主页 · 播放页 · 实时歌词 · 专辑详情</sub></p>
@@ -32,11 +32,11 @@
 ### 平板
 
 <div align="center">
-  <img src="docs/screenshots/tablet-library.jpg" width="96%" alt="平板侧栏与多列专辑资料库">
+  <img src="docs/screenshots/tablet-library.png" width="96%" alt="平板侧栏与多列专辑资料库">
   <p><sub>可切换的侧栏导航与多列资料库</sub></p>
-  <img src="docs/screenshots/tablet-queue.jpg" width="96%" alt="平板横屏双栏播放页及播放队列">
+  <img src="docs/screenshots/tablet-queue.png" width="96%" alt="平板横屏双栏播放页及播放队列">
   <p><sub>横屏双栏播放与继续播放队列</sub></p>
-  <img src="docs/screenshots/tablet-lyrics.jpg" width="96%" alt="平板横屏双栏歌词">
+  <img src="docs/screenshots/tablet-lyrics.png" width="96%" alt="平板横屏双栏歌词">
   <p><sub>封面、播放控制与实时歌词同屏</sub></p>
 </div>
 
