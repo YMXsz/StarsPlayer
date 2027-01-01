@@ -10,20 +10,11 @@ An Apple Music-inspired Android music player focused on visual experience, word-
 
 `Android 12+` · `Kotlin` · `Jetpack Compose` · `0.1.0-beta.1`
 
-[简体中文](README.md) · [Download](#download) · [Features](#features) · [Build](#build)
+[简体中文](README.md) · [Features](#features) · [Build](#build)
 
 </div>
 
 > Stars Player is a public beta, not a stable release. It is an independent project, not affiliated with Apple or an Apple Music client.
-
-## Download
-
-**[Download Stars Player 0.1.0-beta.1](https://github.com/YMXsz/StarsPlayer/releases/tag/v0.1.0-beta.1)**
-
-- Requires Android 12 (API 31) or newer.
-- Choose `arm64-v8a` for most Android phones and tablets, or `universal` if uncertain.
-- Other ABI builds are available for compatible devices and emulators. Only the standard application package `mx.starsplayer.music` is distributed.
-- This is the first public beta. Report device-specific display, performance or compatibility issues via [Issues](https://github.com/YMXsz/StarsPlayer/issues). Include your device, OS version, and reproduction steps; remove private information from screenshots.
 
 ## Screenshots
 

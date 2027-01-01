@@ -10,20 +10,11 @@
 
 `Android 12+` · `Kotlin` · `Jetpack Compose` · `0.1.0-beta.1`
 
-[English](README.en.md) · [下载](#下载) · [功能](#功能) · [界面预览](#界面预览) · [构建](#构建)
+[English](README.en.md) · [功能](#功能) · [界面预览](#界面预览) · [构建](#构建)
 
 </div>
 
 > 当前为 Beta 公开测试阶段，尚未达到正式稳定版。Stars Player 是独立项目，不隶属于 Apple，也不是 Apple Music 的客户端。
-
-## 下载
-
-**[下载 Stars Player 0.1.0-beta.1](https://github.com/YMXsz/StarsPlayer/releases/tag/v0.1.0-beta.1)**
-
-- Android 12（API 31）及以上。
-- 大多数安卓手机和平板选择 `arm64-v8a`；不确定设备架构时选择 `universal`。
-- 其余架构版本适用于相应设备或模拟器。仅发布普通包名 `mx.starsplayer.music`。
-- 这是首个公开测试版，个别机型可能存在显示、性能或兼容性问题。欢迎通过 [Issues](https://github.com/YMXsz/StarsPlayer/issues) 反馈，附上设备、系统版本、复现步骤和截图（请勿附上私人信息）。
 
 ## 界面预览
 
