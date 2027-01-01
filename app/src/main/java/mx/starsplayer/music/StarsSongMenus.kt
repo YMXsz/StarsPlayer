@@ -111,9 +111,10 @@ internal fun PlayerMenuItem(title: String, icon: String?, onClick: () -> Unit, s
         horizontalPadding = SongMenuRowInset, iconGap = SongMenuIconGap, iconSize = 17.dp,
         reserveIconSpace = reserveIconSpace, trailing = trailing,
         icon = when (icon) {
-            "hand.thumbsdown", "hand.thumbsdown.slash", "pencil" -> { { CalibratedMenuGlyph(icon) } }
+            "hand.thumbsdown", "hand.thumbsdown.slash" -> { { CalibratedMenuGlyph(icon, 18.dp) } }
+            "pencil" -> { { CalibratedMenuGlyph(icon) } }
             else -> drawable?.let { resource ->
-                { SongMenuGlyph(resource, destructive, if (icon == "minus.circle") 15.dp else 20.dp) }
+                { SongMenuGlyph(resource, destructive, menuDrawableSize(resource, 20.dp)) }
             }
         },
     )
@@ -129,7 +130,7 @@ internal fun CalibratedMenuGlyph(symbol: String, size: Dp = 20.dp) {
 }
 
 @Composable
-private fun SongMenuGlyph(resource: Int, destructive: Boolean = false, size: Dp = 20.dp) {
+internal fun SongMenuGlyph(resource: Int, destructive: Boolean = false, size: Dp = 20.dp) {
     Icon(painterResource(resource), contentDescription = null, modifier = Modifier.size(size),
         tint = if (destructive) io.github.neoruaa.glasmio.core.LocalGlassColors.current.destructive else GlasmioTheme.colors.content)
 }

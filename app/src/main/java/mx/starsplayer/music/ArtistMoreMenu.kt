@@ -85,15 +85,15 @@ internal fun ArtistMoreMenu(
             StarsDetailMenuAction(label, panel, row, action(run),
                 drawable = resource, symbol = symbol.takeIf { resource == null }, enabled = enabled,
                 horizontalPadding = if (full) 8.dp else 20.dp, iconGap = 14.dp,
-                drawableSize = if (resource == R.drawable.icon_menu_pin_outline || resource == R.drawable.icon_menu_unpin_outline) 19.dp else 17.dp,
+                drawableSize = menuDrawableSize(resource),
                 maxLines = StarsGlass.songMenuMaxTextLines)
         }
         Column(Modifier.fillMaxWidth().starsMenuContentScroll(scroll, allowScrolling = needed > height)) {
             Row(Modifier.fillMaxWidth().height(quick)) {
                 GlasmioMenuCompactAction(stringResource(if (liked) R.string.library_unlove else R.string.menu_love),
                     if (liked) "star.slash" else "star.fill", action(onFavorite), Modifier.weight(1f),
-                    iconGap = 3.dp, icon = if (liked) { { CalibratedMenuGlyph("star.slash", 17.dp) } } else { {
-                        Icon(painterResource(R.drawable.icon_song_menu_love), null, Modifier.size(16.dp), tint = LocalGlassColors.current.content)
+                    iconGap = 3.dp, icon = if (liked) { { CalibratedMenuGlyph("star.slash", 20.dp) } } else { {
+                        SongMenuGlyph(R.drawable.icon_song_menu_love)
                     } })
                 StarsDetailMenuShare(R.string.artist_share, action(onShare))
             }

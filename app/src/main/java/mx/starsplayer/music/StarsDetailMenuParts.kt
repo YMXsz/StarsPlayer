@@ -25,6 +25,16 @@ import io.github.neoruaa.glasmio.ui.GlasmioMenuItem
 import mx.starsplayer.music.ui.theme.StarsGlassMenu
 import mx.starsplayer.music.ui.theme.StarsMenuDivider
 
+internal fun menuDrawableSize(resource: Int?, fallback: Dp = 17.dp): Dp = when (resource) {
+    R.drawable.icon_song_menu_remove_playlist -> 15.dp
+    R.drawable.icon_song_menu_add, R.drawable.icon_song_menu_love, R.drawable.icon_song_menu_share,
+    R.drawable.icon_song_menu_playlist, R.drawable.icon_song_menu_station, R.drawable.icon_song_menu_artist,
+    R.drawable.icon_song_menu_album, R.drawable.icon_song_menu_credits,
+    R.drawable.icon_menu_album_play_next, R.drawable.icon_menu_album_play_later,
+    R.drawable.icon_menu_pin_outline, R.drawable.icon_menu_unpin_outline, R.drawable.icon_menu_delete_outline -> 20.dp
+    else -> fallback
+}
+
 @Composable
 internal fun StarsDetailMenuDivider() {
     Spacer(Modifier.height(5.75.dp))
@@ -36,8 +46,7 @@ internal fun StarsDetailMenuDivider() {
 internal fun RowScope.StarsDetailMenuShare(label: Int, onClick: () -> Unit) =
     GlasmioMenuCompactAction(stringResource(label), "square.and.arrow.up.fill", onClick,
         Modifier.weight(1f), iconGap = 3.dp, icon = {
-            Icon(painterResource(R.drawable.icon_song_menu_share), null, Modifier.size(16.dp),
-                tint = LocalGlassColors.current.content)
+            SongMenuGlyph(R.drawable.icon_song_menu_share)
         })
 
 @Composable
@@ -46,13 +55,14 @@ internal fun StarsDetailMenuAction(
     @DrawableRes drawable: Int? = null, symbol: String? = null, enabled: Boolean = true,
     destructive: Boolean = false, modifier: Modifier = Modifier,
     horizontalPadding: Dp = 10.dp, iconGap: Dp = 12.dp, iconSize: Dp = 17.dp,
-    drawableSize: Dp = 17.dp, maxLines: Int = 2, trailing: (@Composable () -> Unit)? = null,
+    drawableSize: Dp = menuDrawableSize(drawable), maxLines: Int = 2, trailing: (@Composable () -> Unit)? = null,
+    subtitle: String? = null,
 ) = GlasmioMenuItem(
     title = stringResource(label), checked = null, backdrop = backdrop, systemName = symbol,
-    rowHeight = rowHeight, horizontalPadding = horizontalPadding, iconGap = iconGap,
+    rowHeight = rowHeight, horizontalPadding = horizontalPadding, iconGap = iconGap, subtitle = subtitle,
     compactMultiline = true, maxCompactLines = maxLines, iconSize = iconSize,
     enabled = enabled, destructive = destructive, modifier = modifier, trailing = trailing,
-    onClick = onClick, icon = if (symbol == "hand.thumbsdown.slash" || symbol == "hand.thumbsdown") { { CalibratedMenuGlyph(symbol) } } else drawable?.let { res ->
+    onClick = onClick, icon = if (symbol == "hand.thumbsdown.slash" || symbol == "hand.thumbsdown") { { CalibratedMenuGlyph(symbol, 18.dp) } } else drawable?.let { res ->
         {
             Icon(painterResource(res), null, Modifier.size(drawableSize),
                 tint = if (destructive) LocalGlassColors.current.destructive else LocalGlassColors.current.content)

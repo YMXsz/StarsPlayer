@@ -73,7 +73,7 @@ internal fun AlbumDetailMoreMenu(
             Row(Modifier.fillMaxWidth().height(quick)) {
                 GlasmioMenuCompactAction(stringResource(R.string.menu_love), "star.fill", {},
                     enabled = false, modifier = Modifier.weight(1f), iconGap = 3.dp, icon = {
-                        Icon(painterResource(R.drawable.icon_song_menu_love), null, Modifier.size(16.dp), tint = LocalGlassColors.current.content)
+                        SongMenuGlyph(R.drawable.icon_song_menu_love)
                     })
                 StarsDetailMenuShare(R.string.menu_share) { close(); actions.share() }
             }
@@ -90,9 +90,12 @@ internal fun AlbumDetailMoreMenu(
             StarsDetailMenuDivider()
             Action(R.string.album_play_next, R.drawable.icon_menu_album_play_next, actions.insertNext)
             actions.playLater?.let { later ->
-                GlasmioMenuItem(title = stringResource(if (actions.hasManualQueue) R.string.queue_add_menu else R.string.album_play_later), onClick = { close(); later() },
-                    checked = null, systemName = "play.later", subtitle = actions.playLaterSource,
-                    backdrop = panel, icon = { Icon(painterResource(R.drawable.icon_menu_album_play_later), null, Modifier.size(20.dp), tint = LocalGlassColors.current.content) })
+                StarsDetailMenuAction(
+                    if (actions.hasManualQueue) R.string.queue_add_menu else R.string.album_play_later,
+                    panel, row + if (actions.playLaterSource != null) 16.dp else 0.dp,
+                    onClick = { close(); later() },
+                    drawable = R.drawable.icon_menu_album_play_later, subtitle = actions.playLaterSource,
+                )
             }
             StarsDetailMenuDivider()
             Action(if (actions.reduced) R.string.menu_undo_less_recommended else R.string.menu_less_recommended,

@@ -240,7 +240,7 @@ internal fun PlaylistDetailMoreMenu(
             if (actions.systemFavorite) {
                 Row(Modifier.fillMaxWidth().height(quick)) {
                     GlasmioMenuCompactAction(stringResource(if (actions.liked) R.string.library_unlove else R.string.menu_love),
-                        if (actions.liked) "star.slash" else "star.fill", { close(); actions.favorite() }, Modifier.weight(1f), iconGap = 3.dp, icon = if (actions.liked) { { CalibratedMenuGlyph("star.slash", 17.dp) } } else null)
+                        if (actions.liked) "star.slash" else "star.fill", { close(); actions.favorite() }, Modifier.weight(1f), iconGap = 3.dp, icon = if (actions.liked) { { CalibratedMenuGlyph("star.slash", 20.dp) } } else { { SongMenuGlyph(R.drawable.icon_song_menu_love) } })
                     StarsDetailMenuShare(R.string.menu_share) { close(); actions.share() }
                 }
                 StarsDetailMenuDivider()
@@ -253,7 +253,7 @@ internal fun PlaylistDetailMoreMenu(
             } else {
             Row(Modifier.fillMaxWidth().height(quick)) {
                 GlasmioMenuCompactAction(stringResource(if (actions.liked) R.string.library_unlove else R.string.menu_love),
-                    if (actions.liked) "star.slash" else "star.fill", { close(); actions.favorite() }, Modifier.weight(1f), iconGap = 3.dp, icon = if (actions.liked) { { CalibratedMenuGlyph("star.slash", 17.dp) } } else null)
+                    if (actions.liked) "star.slash" else "star.fill", { close(); actions.favorite() }, Modifier.weight(1f), iconGap = 3.dp, icon = if (actions.liked) { { CalibratedMenuGlyph("star.slash", 20.dp) } } else { { SongMenuGlyph(R.drawable.icon_song_menu_love) } })
                 StarsDetailMenuShare(R.string.menu_share) { close(); actions.share() }
             }
             StarsDetailMenuDivider()
