@@ -19,7 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-private data class GridArtworkKey(val songId: Long, val dateAdded: Long, val target: Int)
+private data class GridArtworkKey(val songId: Long, val dateAdded: Long, val target: Int, val stamp: String = "")
 private val gridArtworkIo = Dispatchers.IO.limitedParallelism(1)
 private val gridDiskIo = Dispatchers.IO.limitedParallelism(1)
 private val gridArtworkCache = object : LruCache<GridArtworkKey, Bitmap>(28 * 1024 * 1024) {
@@ -40,7 +40,7 @@ private fun gridCacheFile(context: Context, request: GridArtworkKey): File? = ru
     } ?: return null
     val directory = File(context.cacheDir, "grid-cover-v1")
     if (!directory.isDirectory && !directory.mkdirs()) return null
-    File(directory, "${request.songId}_${request.dateAdded}_${request.target}_$stamp.webp")
+    File(directory, "v2_${request.songId}_${request.dateAdded}_${request.target}_${request.stamp}_$stamp.webp")
 }.getOrNull()
 
 // Only the application's generated cache files are touched. The single worker
@@ -91,9 +91,9 @@ private fun loadGridArtwork(context: Context, request: GridArtworkKey): Bitmap? 
 }
 
 /** Speculative root-entry warm: exact cache key, no new disk write or extra LRU. */
-internal suspend fun prepareGridEntryArtwork(context: Context, songId: Long, dateAdded: Long, target: Int) {
+internal suspend fun prepareGridEntryArtwork(context: Context, songId: Long, dateAdded: Long, target: Int, stamp: String = "") {
     if (songId <= 0L || target <= 0) return
-    val request = GridArtworkKey(songId, dateAdded, target)
+    val request = GridArtworkKey(songId, dateAdded, target, stamp)
     if (gridArtworkCache.get(request) != null) return
     withContext(gridArtworkIo) {
         ensureActive()
@@ -111,7 +111,7 @@ internal fun rememberGridAlbumArtwork(
 ): State<Bitmap?> {
     val localCover = LocalCoverIndexState.current.forAlbum(song)?.image?.uri
     val replacement = rememberArtwork(context, localCover, target.coerceAtLeast(32))
-    val request = song?.takeIf { it.id > 0 && target > 0 }?.let { GridArtworkKey(it.id, it.dateAdded, target) }
+    val request = song?.takeIf { it.id > 0 && target > 0 }?.let { GridArtworkKey(it.id, it.dateAdded, target, it.artworkStamp) }
     return key(request, localCover) {
         if (replacement.value != null) replacement
         else if (request == null) remember { mutableStateOf<Bitmap?>(null) }

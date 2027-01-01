@@ -73,6 +73,81 @@ class CatalogMetadataRefreshTest {
         assertEquals(repaired, rankHubSearch(HubCatalog(listOf(repaired)), "Lead").tracks.single())
     }
 
+    @Test fun corruptedProviderArtistRequiresTargetedReadEvenWithValidSiblings() {
+        val singerA = "\u9ec4\u9f84"
+        val singerB = "\u9ec4\u9704\u4e91"
+        val corrupted = indexed.copy(artists = listOf(singerA, singerB, "\uFFFD\uFFFD\uFFFD\uFFFD"))
+        assertTrue(row(track = corrupted).needsImmediateRead)
+        // Provider parsing can already have discarded invalid siblings; the raw
+        // corruption flag still forces inspection of the embedded primary tag.
+        val cleaned = row(track = corrupted.copy(artists = listOf(singerA, singerB)))
+        assertFalse(cleaned.needsImmediateRead)
+        val candidate = cleaned.copy(corruptedArtist = true)
+        assertTrue(candidate.needsImmediateRead)
+        val primary = CatalogTextTags(null, null, "$singerA/$singerB")
+        assertEquals(listOf(singerA, singerB), candidate.display(primary, labels).artists)
+        assertEquals(listOf(singerA, singerB), row(track = corrupted).display(null, labels).artists)
+    }
+
+    @Test fun corruptedTagRecordsDoNotPassForCleanCachedArtistMetadata() {
+        val bad = CatalogTextTags("Song", "Album", "Lead/\uFFFD\uFFFD", "\uFFFD")
+        val cached = CatalogTextTags.decode(bad.encode())!!
+        assertTrue(cached.hasCorruptedArtist)
+        val sanitized = cached.withoutCorruptedArtists()
+        assertFalse(sanitized.hasCorruptedArtist)
+        assertEquals("Lead", sanitized.artist)
+        assertNull(sanitized.albumArtist)
+        assertFalse(CatalogTextTags.decode(sanitized.encode())!!.hasCorruptedArtist)
+        assertEquals("Actual artist", bad.fillMissing(CatalogTextTags(null, null, "Actual artist")).artist)
+        // Once direct primary tokens have been recovered, do not replace them
+        // with a different roster from a less authoritative fallback.
+        assertEquals("Lead", sanitized.fillMissing(CatalogTextTags(null, null, "Secondary artist")).artist)
+    }
+
+    @Test fun entirelyCorruptedTagsFallBackToCleanIndexedArtistsOrMissingLabel() {
+        val bad = CatalogTextTags(null, null, "\uFFFD\uFFFD")
+        assertEquals(indexed.artists, row().display(bad.withoutCorruptedArtists(), labels).artists)
+        val unavailable = indexed.copy(artists = listOf("\uFFFD\uFFFD"))
+        val displayed = row(track = unavailable).display(bad, labels)
+        assertTrue(displayed.artists.isEmpty())
+        assertEquals(labels.artist, displayed.artist)
+        assertTrue(row().display(bad.withoutCorruptedArtists(authoritative = true), labels).artists.isEmpty())
+    }
+
+    @Test fun explicitlyAbsentPrimaryArtistNeverFallsBackToAndroidOrAlbumArtist() {
+        val native = CatalogTextTags("Song (feat. Guest)", "Album", "", "Album artist")
+        val fallback = CatalogTextTags("Song", "Album", "Merged provider artist", "Album artist")
+        val merged = native.fillMissing(fallback)
+        assertEquals("", merged.artist)
+        val result = row().display(merged, labels)
+        assertTrue(result.artists.isEmpty())
+        assertTrue(result.indexedArtists.isEmpty())
+        assertEquals(labels.artist, result.artist)
+        assertTrue(HubCatalog(listOf(result)).artists.isEmpty())
+        assertEquals(indexed.artists, row().display(null, labels).artists)
+    }
+
+    @Test fun folderAlbumIsOnlyClearedWhenEmbeddedAlbumIsActuallyAbsent() {
+        val provider = indexed.copy(album = "MusicFolder")
+        val candidate = row(track = provider, fileStamp = stamp.copy(path = "/Music/MusicFolder/track.flac"), ambiguousAlbum = true)
+        assertTrue(candidate.possibleFolderAlbum)
+        assertTrue(candidate.needsImmediateRead)
+        assertEquals(provider.album, candidate.display(null, labels).album)
+        val retriever = CatalogTextTags(indexed.title, "MusicFolder", indexed.artist)
+        val actual = CatalogTextTags(indexed.title, "", indexed.artist)
+        assertEquals("", actual.album)
+        val corrected = candidate.display(actual.fillMissing(retriever), labels)
+        assertEquals(labels.album, corrected.album)
+        assertTrue(corrected.albumTitleMissing)
+        assertEquals(0L, corrected.albumId)
+        assertTrue(row().display(CatalogTextTags(null, ""), labels).albumTitleMissing)
+        assertEquals(0L, row().display(CatalogTextTags(null, ""), labels).albumId)
+        val genuine = CatalogTextTags(indexed.title, "MusicFolder", indexed.artist)
+        assertEquals("MusicFolder", candidate.display(genuine.fillMissing(retriever), labels).album)
+        // Unsupported/no confirmed tags cannot prove the actual album is missing.
+        assertEquals(provider.album, candidate.display(CatalogTextTags(indexed.title, null), labels).album)
+    }
+
     @Test fun successfulEmbeddedReadRepairsAnAmbiguousFilenameAndUnknownArtist() {
         val weak = indexed.copy(title = "track", album = "", artists = emptyList())
         val candidate = row(track = weak, ambiguousTitle = true, ambiguousAlbum = true)

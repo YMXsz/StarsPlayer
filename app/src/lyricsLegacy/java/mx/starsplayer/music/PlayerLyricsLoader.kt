@@ -12,6 +12,7 @@ import io.github.zennmn.lyrickt.NativeLyricsView
 import io.github.zennmn.lyrickt.TtmlLyricsParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
@@ -103,7 +104,7 @@ internal suspend fun parsePlayerLyricsDocument(
         if (trimmed.contains("<!DOCTYPE", ignoreCase = true) || trimmed.contains("<!ENTITY", ignoreCase = true)) return null
         TtmlLyricsParser.parse(trimmed, preferredLanguage)
     } else {
-        val timed = parsePlayerLrc(trimmed, durationMs)
+        val timed = parsePlayerLrc(trimmed, durationMs, preferredLanguage)
         if (timed.lines.isNotEmpty() || !allowPlain) timed else parsePlainPlayerLyrics(trimmed)
     }
     return candidate.takeIf { it.lines.any { line -> line.main.text.isNotBlank() || line.main.tokens.isNotEmpty() } }
@@ -140,20 +141,33 @@ private suspend fun <T> readPlayerLyrics(
             null
         }
     }
-    for (sidecar in sidecars) {
-        val text = withContext(Dispatchers.IO) { runCatching { sidecar.inputStream().readLyricText() }.getOrNull() }
-        if (text != null) {
-            parse(text, plain = !sidecar.extension.equals("ttml", ignoreCase = true))?.let { return it }
-        }
-    }
-    val embedded = withContext(Dispatchers.IO) {
+    var audioStream: ParcelFileDescriptor.AutoCloseInputStream? = null
+    var attemptedAudioOpen = false
+    suspend fun embedded(reader: (java.nio.channels.SeekableByteChannel) -> String?): String? = withContext(Dispatchers.IO) {
         runCatching {
-            context.contentResolver.openFileDescriptor(uri, "r")?.let { fd ->
-                ParcelFileDescriptor.AutoCloseInputStream(fd).use { stream ->
-                    readEmbeddedLyrics(stream.channel)
+            if (!attemptedAudioOpen) {
+                attemptedAudioOpen = true
+                audioStream = context.contentResolver.openFileDescriptor(uri, "r")?.let { fd ->
+                    ParcelFileDescriptor.AutoCloseInputStream(fd)
                 }
             }
+            audioStream?.channel?.let(reader)
         }.getOrNull()
     }
-    return embedded?.let { parse(it, plain = true) }
+    return try {
+        selectPlayerLyrics(
+            sidecars = sidecars,
+            readSidecar = { sidecar ->
+                withContext(Dispatchers.IO) { runCatching { sidecar.inputStream().readLyricText() }.getOrNull() }
+                    ?.let { it to !sidecar.extension.equals("ttml", ignoreCase = true) }
+            },
+            readTtml = { embedded(::readEmbeddedTtmlLyrics) },
+            readOrdinary = { embedded(::readEmbeddedLyrics) },
+            parse = ::parse,
+        )
+    } finally {
+        audioStream?.let { stream ->
+            withContext(NonCancellable + Dispatchers.IO) { runCatching { stream.close() } }
+        }
+    }
 }

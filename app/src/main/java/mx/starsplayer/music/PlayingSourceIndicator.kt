@@ -44,7 +44,7 @@ internal fun rememberIsPlayingSourceRow(song: DeviceSong): Boolean {
 internal fun PlayingSourceThumbnail(song: DeviceSong, size: Dp, active: Boolean, corner: Dp = 6.dp) {
     val shape = RoundedCornerShape(corner)
     Box(Modifier.size(size).clip(shape)) {
-        SongThumbnail(song.albumId, Modifier.fillMaxSize(), corner = corner)
+        SongThumbnail(song, Modifier.fillMaxSize(), corner = corner)
         if (active) {
             Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .36f)))
             PlayingSourceBars(Modifier.align(Alignment.Center).size(20.dp, 17.dp), Color.White)

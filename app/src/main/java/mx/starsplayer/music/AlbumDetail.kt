@@ -166,7 +166,7 @@ internal fun cachedAlbumSurfaceColor(song: DeviceSong?, revision: Int): Color? =
 internal suspend fun prepareAlbumSurfaceColor(context: Context, song: DeviceSong, revision: Int): Color {
     val key = AlbumSurfaceKey(song.albumId, revision)
     albumTintCache.get(key)?.let { return it }
-    val uri = albumArtworkUri(song.albumId) ?: return AlbumDetailFallback
+    val uri = songArtworkUri(song) ?: return AlbumDetailFallback
     return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         albumSurfaceLocks[(key.hashCode() and Int.MAX_VALUE) % albumSurfaceLocks.size].withLock {
             albumTintCache.get(key)?.let { return@withLock it }
@@ -320,8 +320,8 @@ internal fun AlbumDetail(
 ) {
     val context = LocalContext.current
     val curated = curatedArtwork != null
-    val artUri = remember(album.cover.albumId, curated) {
-        if (curated) null else ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), album.cover.albumId)
+    val artUri = remember(album.cover.id, album.cover.albumId, album.cover.artworkStamp, curated) {
+        if (curated) null else songArtworkUri(album.cover)
     }
     val warmCover = remember(artUri) { artUri?.let(::cachedAlbumArt) }
     val artProgress = albumCardArtworkReady()

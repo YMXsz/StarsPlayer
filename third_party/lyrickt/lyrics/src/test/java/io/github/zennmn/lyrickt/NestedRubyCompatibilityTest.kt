@@ -151,6 +151,74 @@ class NestedRubyCompatibilityTest {
         assertEquals(listOf("\u7532", "\u4e59"), body(ordinaryView))
     }
 
+    @Test
+    fun wideExplicitRubyRetainsGlyphAspectAndBaseCentersOnPhoneAndTablet() {
+        val line = LyricLine(1000L, 3000L, LyricVoice(tokens = listOf(
+            LyricToken(1000L, 3000L, "\u60c5\u5831", pronunciation = "jouhou", ruby = listOf(
+                LyricRuby("\u3058\u3087\u3046", 1000L, 2000L, 0, 1),
+                LyricRuby("\u307b\u3046", 2000L, 3000L, 1, 2),
+            )),
+        )))
+        for (width in listOf(320, 720)) {
+            val view = transitionRow(line, width)
+            val blocks = (field(view, "blocks") as List<*>).filterNotNull()
+            val main = blocks.single { field(it, "text") == "\u60c5\u5831" }
+            val mainLayout = field(main, "layout") as StaticLayout
+            val ruby = blocks.filter { field(it, "motionRuby") == true }
+            assertEquals(2, ruby.size)
+            var previousRight = Float.NEGATIVE_INFINITY
+            for ((i, block) in ruby.withIndex()) {
+                val layout = field(block, "layout") as StaticLayout
+                val x = field(block, "x") as Float
+                val scale = field(block, "scaleX") as Float
+                assertEquals("Ruby must not be squeezed horizontally", 1f, layout.paint.textScaleX, .001f)
+                assertEquals("ordinary width must not scale the column", 1f, scale, .001f)
+                assertEquals(1, layout.lineCount)
+                assertTrue("annotated neighbors must not overlap", x + 1f >= previousRight)
+                previousRight = x + layout.width * scale
+                val baseCenter = (field(main, "x") as Float) +
+                    (mainLayout.getPrimaryHorizontal(i) + mainLayout.getPrimaryHorizontal(i + 1)) / 2f *
+                    (field(main, "scaleX") as Float)
+                assertEquals(baseCenter, (x + previousRight) / 2f, 1f)
+            }
+        }
+    }
+
+    @Test
+    fun isolatedRubyOverhangDoesNotSpreadUnannotatedBodyCharacters() {
+        val body = listOf(
+            LyricToken(1000L, 1500L, "\u7532"),
+            LyricToken(1500L, 2000L, "\u4e2d"),
+            LyricToken(2000L, 2500L, "\u4e59"),
+        )
+        fun view(tokens: List<LyricToken>, width: Int) =
+            transitionRow(LyricLine(1000L, 2500L, LyricVoice(tokens = tokens)), width)
+        for (width in listOf(320, 720)) {
+            val ordinary = view(body, width)
+            val annotated = view(body.mapIndexed { i, token ->
+                if (i == 1) token.copy(ruby = listOf(LyricRuby("\u3061\u3085\u3046", 1500L, 2000L, 0, 1))) else token
+            }, width)
+            fun blocks(v: LyricInkView) = (field(v, "blocks") as List<*>).filterNotNull()
+            fun main(v: LyricInkView) = blocks(v).filter { field(it, "motionRuby") == false && field(it, "pronunciation") == false }
+            val before = main(ordinary)
+            val after = main(annotated)
+            assertEquals(before.map { field(it, "text") }, after.map { field(it, "text") })
+            assertEquals(before.map { field(it, "y") }.distinct().size, after.map { field(it, "y") }.distinct().size)
+            for (i in 1 until before.size) {
+                val beforeGap = (field(before[i], "x") as Float) - (field(before[i - 1], "x") as Float)
+                val afterGap = (field(after[i], "x") as Float) - (field(after[i - 1], "x") as Float)
+                assertEquals("an unannotated neighbor must not be pushed aside", beforeGap, afterGap, .01f)
+            }
+            val ruby = blocks(annotated).single { field(it, "motionRuby") == true }
+            val rubyLayout = field(ruby, "layout") as StaticLayout
+            val mainLayout = field(after[1], "layout") as StaticLayout
+            assertTrue("allow actual overhang into unannotated neighbors", rubyLayout.width > mainLayout.width)
+            assertEquals(1f, rubyLayout.paint.textScaleX, .001f)
+            assertEquals((field(after[1], "x") as Float) + mainLayout.width / 2f,
+                (field(ruby, "x") as Float) + rubyLayout.width / 2f, 1f)
+        }
+    }
+
     private fun transitionRow(line: LyricLine, width: Int) = LyricInkView(RuntimeEnvironment.getApplication()).apply {
         setTypography(LyricTypography(mainTextSizeSp = 34f, pronunciationTextSizeSp = 14f,
             inlinePronunciationLayout = InlinePronunciationLayout.AMLL))

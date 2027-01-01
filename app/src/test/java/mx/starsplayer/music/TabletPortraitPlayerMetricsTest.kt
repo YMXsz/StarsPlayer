@@ -39,7 +39,7 @@ class TabletPortraitPlayerMetricsTest {
         assertEquals(1f, compact.scale, .001f)
     }
 
-    @Test fun ordinaryCoverAndControlsUseNaturalHeightLimitedLane() {
+    @Test fun ordinaryCoverIsHeightLimitedAndControlsUsePortraitSafeLane() {
         for ((w, h) in listOf(835.dp to 1194.dp, 1032.dp to 1376.dp, 600.dp to 600.dp, 960.dp to 1707.dp)) {
             val layout = TabletPortraitLayout(w,h,45.dp,24.dp)
             val g = layout.ordinaryArtworkLane
@@ -47,7 +47,10 @@ class TabletPortraitPlayerMetricsTest {
             assertTrue(g.playingSize <= layout.laneWidth)
             assertTrue(g.playingSize <= layout.laneWidth)
             assertTrue(g.width >= m.transportGroupWidth)
-            assertTrue(g.playingTop >= 75.dp || layout.coverTop < 75.dp)
+            assertEquals((g.playingTop - layout.sheetHandleTop - 4.dp).value,
+                (g.titleTop - g.playingTop - g.playingSize).value, .01f)
+            assertEquals((g.pausedTop - layout.sheetHandleTop - 4.dp).value,
+                (g.titleTop - g.pausedTop - g.pausedSize).value, .01f)
             assertTrue(g.playingTop + g.playingSize + 12.dp <= g.titleTop)
             assertTrue(g.titleTop + m.metadataHeight <= g.seekTop)
             assertTrue(g.seekTop + m.seekTouch + m.progressLabelHeight <= layout.transportTop)
@@ -58,6 +61,7 @@ class TabletPortraitPlayerMetricsTest {
             assertTrue(g.seekTop >= layout.seekTop)
             assertEquals(tabletTransportReadoutGap(w).value,
                 (layout.transportTop - g.seekTop - m.seekTouch - m.progressLabelHeight).value, .01f)
+            assertEquals(maxOf(g.playingSize, minOf(m.transportGroupWidth, layout.laneWidth)), g.width)
             if (g.playingSize >= m.transportGroupWidth) assertEquals(g.playingSize, g.width)
         }
     }

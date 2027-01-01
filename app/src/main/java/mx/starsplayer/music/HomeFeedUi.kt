@@ -198,7 +198,7 @@ private fun HomeArtistCard(mix: HomeArtistMix, width: Dp, shape: RoundedCornerSh
     val context = LocalContext.current
     val coverSource = LocalArtistCoverSource.current
     val portrait by rememberListArtwork(context, coverSource(mix.artist.route), if (square) 256 else 512)
-    val album by rememberListArtwork(context, albumArtworkUri(mix.artist.cover.albumId), 256)
+    val album by rememberListArtwork(context, songArtworkUri(mix.artist.cover), 256)
     val bitmap = portrait.bitmap ?: album.bitmap
     val tones by produceState(HomeArtistTones.Neutral, bitmap) {
         val art = bitmap ?: return@produceState
@@ -255,7 +255,7 @@ private fun HomeArtistCard(mix: HomeArtistMix, width: Dp, shape: RoundedCornerSh
 private fun RadioArtistDisc(artist: HubGroup, modifier: Modifier, tint: Color, square: Boolean) {
     val context = LocalContext.current
     val portrait by rememberListArtwork(context, LocalArtistCoverSource.current(artist.route), if (square) 144 else 256)
-    val album by rememberListArtwork(context, albumArtworkUri(artist.cover.albumId), 144)
+    val album by rememberListArtwork(context, songArtworkUri(artist.cover), 144)
     Box(modifier.clip(CircleShape).background(tint), contentAlignment = Alignment.Center) {
         if (portrait.bitmap != null) ArtworkImage(portrait.bitmap, null, Modifier.fillMaxSize())
         else if (album.bitmap != null) ArtworkImage(album.bitmap, null,

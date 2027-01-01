@@ -606,7 +606,7 @@ internal fun PlaylistAddMusicSheet(
                                                     val count = if (landscape) 4 else 2
                                                     row.forEach { album ->
                                                         Column(Modifier.weight(1f).clickable { pushPicker(if (full) AddMusicScope.FullAlbumDetail else AddMusicScope.AlbumDetail, album.route) }) {
-                                                            SongThumbnail(album.cover.albumId, Modifier.fillMaxWidth().aspectRatio(1f), corner = 6.dp)
+                                                            SongThumbnail(album.cover, Modifier.fillMaxWidth().aspectRatio(1f), corner = 6.dp)
                                                             Spacer(Modifier.height(5.dp))
                                                             Text(album.title, fontSize = 13.sp, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                             if (album.cover.year > 0) Text(album.cover.year.toString(), fontSize = 11.sp, color = GlasmioTheme.colors.secondaryContent)
@@ -795,7 +795,7 @@ private fun PickerSongRow(song: DeviceSong, selected: Boolean, existing: Boolean
     Column {
         Row(Modifier.fillMaxWidth().heightIn(min = 53.dp).clickable(enabled = !existing) { toggle(song.id) }
             .semantics { this.selected = selected || existing }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-            SongThumbnail(song.albumId, Modifier.size(40.dp), corner = 4.dp,
+            SongThumbnail(song, Modifier.size(40.dp), corner = 4.dp,
                 missingBackground = ink.copy(alpha = .08f)) {
                 SfIcon("music.note", null, size = 17.dp, tint = secondary)
             }
@@ -830,7 +830,7 @@ private fun PickerSearchGroup(hit: HubSearchHit.Group, libraryBrowse: Boolean = 
             if (hit.isArtist) {
                 ArtistListCover(hit.entry.route, Modifier.size(if (libraryBrowse) 40.dp else 46.dp))
             } else {
-                SongThumbnail(hit.entry.cover.albumId, Modifier.size(if (libraryBrowse) 40.dp else 46.dp), corner = 5.dp,
+                SongThumbnail(hit.entry.cover, Modifier.size(if (libraryBrowse) 40.dp else 46.dp), corner = 5.dp,
                     missingBackground = ink.copy(alpha = .085f)) {
                     LibraryCategoryGlyph(LibraryCategory.Albums, 21.dp, muted)
                 }
@@ -860,7 +860,7 @@ private fun PickerSelectAll(tracks: List<DeviceSong>, selected: Set<Long>, exist
 @Composable
 private fun PickerAlbumHeader(album: HubGroup, tracks: List<DeviceSong>, selected: Set<Long>, existing: Set<Long>, onArtist: () -> Unit, onAddAll: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        SongThumbnail(album.cover.albumId, Modifier.size(86.dp), corner = 6.dp)
+        SongThumbnail(album.cover, Modifier.size(86.dp), corner = 6.dp)
         Column(Modifier.weight(1f).padding(start = 13.dp, end = 5.dp)) {
             Text(album.title, color = GlasmioTheme.colors.content, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(album.subtitle, Modifier.clickable(onClick = onArtist), fontSize = 13.sp, color = GlasmioTheme.colors.accent, maxLines = 2, overflow = TextOverflow.Ellipsis)

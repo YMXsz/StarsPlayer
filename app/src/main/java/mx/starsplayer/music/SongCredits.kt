@@ -126,7 +126,7 @@ internal fun SongCreditsBody(
                     Row(Modifier.fillMaxWidth().padding(phoneLandscapePageSides(18.dp).contentPadding(0.dp))
                         .padding(bottom = 25.dp), horizontalArrangement = Arrangement.spacedBy(20.dp),
                         verticalAlignment = Alignment.Bottom) {
-                        ListArtworkThumbnail(albumArtworkUri(song.albumId), Modifier.size(artworkSide), corner = 7.dp, pixels = 512)
+                        ListArtworkThumbnail(songArtworkUri(song), Modifier.size(artworkSide), corner = 7.dp, pixels = 512)
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
                             Text(song.title, color = ink, fontSize = 22.sp, lineHeight = 26.sp,
                                 fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -144,7 +144,7 @@ internal fun SongCreditsBody(
                     Modifier.fillMaxWidth().padding(horizontal = 18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    ListArtworkThumbnail(albumArtworkUri(song.albumId),
+                    ListArtworkThumbnail(songArtworkUri(song),
                         Modifier.size(148.dp), corner = 7.dp, pixels = 512)
                     Spacer(Modifier.height(14.dp))
                     Text(song.title, color = ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold,

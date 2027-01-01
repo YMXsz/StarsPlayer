@@ -30,5 +30,22 @@ class JapaneseRubyPlacementTest {
         assertNull(japaneseRubyPlacement("\u5b66\u3076", "\u304c\u304f"))
         assertNull(japaneseRubyPlacement("\u307e\u306a\u3076", "\u307e\u306a\u3076"))
     }
-}
+    @Test
+    fun wideReadingMayOverhangWhenItsNeighborIsShort() {
+        assertEquals(listOf(1f, 1f), rubyFitScales(
+            listOf(30f, 70f), listOf(58f, 20f), 160f))
+    }
 
+    @Test
+    fun genuineCollisionFitsTheTwoReadingsWithoutDistortingTheirAspectRatio() {
+        val scales = rubyFitScales(listOf(30f, 70f, 150f), listOf(60f, 40f, 18f), 160f)
+        assertEquals(.78f, scales[0], .001f)
+        assertEquals(.78f, scales[1], .001f)
+        assertEquals(1f, scales[2], .001f)
+    }
+
+    @Test
+    fun isolatedCompoundKeepsItsFullReadingWidth() {
+        assertEquals(listOf(1f), rubyFitScales(listOf(30f), listOf(90f), 160f))
+    }
+}

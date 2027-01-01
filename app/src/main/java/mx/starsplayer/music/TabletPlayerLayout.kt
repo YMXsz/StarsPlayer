@@ -17,8 +17,37 @@ import androidx.compose.ui.unit.lerp
 
 // Horizontal player bottom mask ends at the tool centre;
 // the body and independently rendered scroll indicator share that viewport.
-internal val TabletPlayerToolLaneHeight = 52.dp
+internal val TabletPlayerOuterMargin = 50.dp
+internal val TabletPlayerVerticalMargin = 20.dp
+internal val TabletPlayerBottomMargin = 40.dp
+internal val TabletPlayerPortraitOuterMargin = TabletPlayerOuterMargin * 2
 internal val TabletPlayerToolTouch = 48.dp
+// Reserve the previous footer clearance for artwork and volume sizing only.
+private fun tabletPlayerReservedFooterTop(safeBottom: Dp, touch: Dp, face: Dp) =
+    safeBottom - TabletPlayerBottomMargin - (touch + face) / 2
+
+/** Actual tool centre is halfway between the volume track and the navigation-safe bottom.
+ * Keep touch regions distinct even in a very short resizable window. */
+internal fun centeredTabletToolsTop(safeBottom: Dp, volumeTop: Dp, volumeTouch: Dp, touch: Dp): Dp {
+    val lastSafeTop = (safeBottom - touch).coerceAtLeast(0.dp)
+    val firstSafeTop = (volumeTop + volumeTouch + 1.dp).coerceIn(0.dp, lastSafeTop)
+    return ((volumeTop + volumeTouch / 2 + safeBottom) / 2 - touch / 2)
+        .coerceIn(firstSafeTop, lastSafeTop)
+}
+
+/** Centre the shortcut row between the visible volume track and navigation-safe
+ * bottom. The reference phone's existing position already lies at this centre;
+ * preserve its exact anchor within rounding tolerance. Other rows never move. */
+internal fun portraitBottomToolsTop(height: Dp, navigation: Dp, touch: Dp,
+    volumeTop: Dp, volumeTouch: Dp, originalTop: Dp): Dp {
+    val safeBottom = (height - navigation).coerceAtLeast(0.dp)
+    val lastSafeTop = (safeBottom - touch).coerceAtLeast(0.dp)
+    val firstSafeTop = (volumeTop + volumeTouch + 1.dp).coerceIn(0.dp, lastSafeTop)
+    val center = (volumeTop + volumeTouch / 2 + safeBottom) / 2
+    val centeredTop = (center - touch / 2).coerceIn(firstSafeTop, lastSafeTop)
+    return if (originalTop in firstSafeTop..lastSafeTop &&
+        kotlin.math.abs((centeredTop - originalTop).value) <= 2f) originalTop else centeredTop
+}
 internal val PlayerLyricsAnnotationFace = 33.dp
 internal val TabletPlayerPanelBottomFade = 50.dp
 // Keep the initial Continue Playing heading in its existing position inside
@@ -57,12 +86,13 @@ internal class TabletSongLayout(
     private val right = (width - safeRight.coerceAtLeast(0.dp)).coerceAtLeast(left + 1.dp)
     private val availableWidth = right - left
     private val band = (height - status - navigation).coerceAtLeast(1.dp)
-    val handleTopMin = status + 10.dp
+    val handleTopMin = status + TabletPlayerVerticalMargin
     // Sheet chrome belongs to the entire safe viewport, not the moving song column.
     val sheetHandleCenterOffset = TabletHorizontalSafeArea(width, safeLeft, safeRight).centerOffset
     val sheetHandleTop = handleTopMin
     val sheetHandleTouchTop = status
-    val toolsTop = height - navigation - TabletPlayerToolLaneHeight
+    private val safeBottom = height - navigation
+    private val reservedToolsTop = tabletPlayerReservedFooterTop(safeBottom, TabletPlayerToolTouch, PlayerPanelShortcutFace)
     // Shorter wide tablets need less idle space between the existing controls,
     // not reduced lettering or smaller tap targets. Preserve the full-size
     // rhythm on tall windows and continuously recover only redundant spacing.
@@ -76,13 +106,15 @@ internal class TabletSongLayout(
     // width and by the remaining height after reserving controls and safe chrome.
     private val coverMinTop = sheetHandleTop + 4.dp + 18.dp
     private val footerGap = 8.dp
-    private val maximumCover = (toolsTop - coverMinTop - footerGap - controlsHeight - titleGap).coerceAtLeast(32.dp)
+    private val maximumCover = (reservedToolsTop - coverMinTop - footerGap - controlsHeight - titleGap).coerceAtLeast(32.dp)
     // Reserve at least the five 48dp transport hit targets, then allow the
     // artwork to fill the real remaining height. Leave a usable detail lane
     // even in narrow desktop/tablet windows; it owns all leftover width.
-    // Match the two external foreground edges while keeping the existing inter-column gap.
-    private val outerMargin = 24.dp
-    private val innerMargin = 16.dp
+    // Locate the listening lane against the safe viewport and reserve a visible
+    // central gutter before the detail content. Use the same lane for the square
+    // cover, metadata, seek and volume instead of shrinking the image alone.
+    private val outerMargin = TabletPlayerOuterMargin
+    private val innerMargin = maxOf(16.dp, availableWidth * .07f - outerMargin - 4.dp)
     private val songLanePadding = outerMargin + innerMargin
     private val minimumControlsWidth = 48.dp * 5
     private val maximumSongWidth = (availableWidth - songLanePadding - 4.dp - PlayerPanelShortcutFace / 2 -
@@ -90,22 +122,30 @@ internal class TabletSongLayout(
         .coerceAtMost((availableWidth - songLanePadding - 4.dp - PlayerPanelShortcutFace / 2 - 1.dp).coerceAtLeast(1.dp))
     // A more square, larger tablet should reveal additional detail content,
     // rather than let its taller viewport consume nearly half the safe width.
-    // This is only an artwork ceiling; the listening pane still hugs its
+    // The lane ceiling follows the centre gutter; the listening pane still hugs its
     // actual artwork/control width and can be considerably narrower.
-    private val maximumCoverWidth = minOf(maximumSongWidth, availableWidth * .44f)
+    private val centerLimitedSongWidth = (availableWidth / 2 - outerMargin - innerMargin - 4.dp - outerMargin)
+        .coerceAtLeast(minimumControlsWidth)
+    private val maximumCoverWidth = minOf(maximumSongWidth, centerLimitedSongWidth)
     val coverSize = minOf(maximumCoverWidth, maximumCover)
     val songWidth = maxOf(coverSize, minOf(minimumControlsWidth, maximumSongWidth))
-    val split = left + songLanePadding + songWidth
-    // Preserve the top artwork gap and use any width-limited spare height
-    // as modest spacing between existing controls, rather than a blank top/bottom.
-    val coverTop = coverMinTop
+    // Keep the established listening width; the split itself follows the new visible gutter.
+    private val detailGap = maxOf(4.dp, availableWidth * .06f - outerMargin)
+    val split = left + outerMargin + songWidth + detailGap - 4.dp
+    // Width-limited artwork can leave considerable vertical room on a 4:3 tablet.
+    // Keep the control rows together, instead of inflating every gap indefinitely.
+    // Balance the remaining space around the two groups while retaining the fixed
+    // safe-area handle and footer anchors. Height-limited layouts remain unchanged.
     private val controlSlack = (maximumCover - coverSize).coerceAtLeast(0.dp)
-    private val groupSpacing = controlSlack / 4
+    private val groupSpacing = minOf(controlSlack / 4, 12.dp)
+    private val remainingSlack = (controlSlack - groupSpacing * 4).coerceAtLeast(0.dp)
+    val coverTop = coverMinTop + remainingSlack / 4
     val handleTop = maxOf(handleTopMin, coverTop - 26.dp)
-    val titleTop = coverTop + coverSize + titleGap + groupSpacing
+    val titleTop = coverTop + coverSize + titleGap + groupSpacing + remainingSlack / 4
     val seekTop = titleTop + metadataToSeek + groupSpacing
     val transportTop = seekTop + seekToTransport + groupSpacing
     val volumeTop = transportTop + transportHeight + 4.dp + groupSpacing
+    val toolsTop = centeredTabletToolsTop(safeBottom, volumeTop, 40.dp, TabletPlayerToolTouch)
     val detailTop = coverTop
     val detailBottom = toolsTop + TabletPlayerToolTouch / 2
     val panelFadeStart = detailBottom - TabletPlayerPanelBottomFade
@@ -169,7 +209,7 @@ internal class TabletSongLayout(
                 centeredVisibleHeight = minOf(centered, titleTop + centered * .035f))
         }
         val portrait = tabletEditorialIsPortrait(aspect)
-        val w = if (portrait) minOf(availableWidth * .403f, height * .58f, split - left) else coverSize
+        val w = if (portrait) minOf(availableWidth * .403f, height * .58f, split - left, songWidth + detailGap * 2) else coverSize
         val h = if (portrait) w / .75f else w
         val top = maxOf(height * .033f, handleTop - w * .066f, titleTop - h * .94f)
         val visible = ((if (portrait) minOf(titleTop, height * .68f) else titleTop) - top)
@@ -281,20 +321,29 @@ internal class TabletPortraitLayout(width: Dp, height: Dp, status: Dp, navigatio
     val safeArea = TabletHorizontalSafeArea(width, safeLeft, safeRight)
     private val band = (height - status - navigation).coerceAtLeast(1.dp)
     val metrics = TabletPortraitPlayerMetrics(safeArea.width, band)
-    val laneWidth = safeArea.width * .81f
+    val laneWidth = (safeArea.width - TabletPlayerPortraitOuterMargin * 2).coerceAtLeast(1.dp)
+    val sheetHandleTop = status + TabletPlayerVerticalMargin
     // Start at the safe bottom and preserve each existing hit target (48dp
     // tools, 40dp volume, 64dp transport) even in a short resizable window.
-    val toolsTop = height - navigation - maxOf(metrics.toolTouch, (band * .045f).coerceIn(48.dp, 76.dp))
-    val volumeTop = toolsTop - maxOf(metrics.volumeTouch + 6.dp, (band * .055f).coerceIn(46.dp, 104.dp))
+    private val originalToolsTop = height - navigation - maxOf(metrics.toolTouch, (band * .045f).coerceIn(48.dp, 76.dp))
+    private val originalVolumeTop = originalToolsTop - maxOf(metrics.volumeTouch + 6.dp, (band * .055f).coerceIn(46.dp, 104.dp))
+    private val safeBottom = height - navigation
+    private val reservedToolsTop = tabletPlayerReservedFooterTop(safeBottom, metrics.toolTouch, metrics.toolFace)
+    // Keep existing transport anchors unless a compact window would overlap hit targets.
+    val volumeTop = minOf(originalVolumeTop, reservedToolsTop - metrics.volumeTouch - 1.dp)
+    val toolsTop = centeredTabletToolsTop(safeBottom, volumeTop, metrics.volumeTouch, metrics.toolTouch)
     val transportTop = volumeTop - maxOf(metrics.transportHeight + 6.dp, (band * .082f).coerceIn(70.dp, 140.dp))
     val seekTop = transportTop - maxOf(metrics.seekTouch + metrics.progressLabelHeight + 24.dp, (band * .077f).coerceIn(60.dp, 132.dp))
     val titleTop = seekTop - maxOf(metrics.metadataHeight + 16.dp, (band * .068f).coerceIn(66.dp, 112.dp))
     private val coverStart = status + 40.dp
+    private val coverBalanceTop = sheetHandleTop + 4.dp
+    private fun balancedCoverTop(size: Dp, infoTop: Dp): Dp =
+        coverBalanceTop + ((infoTop - coverBalanceTop - size) / 2).coerceAtLeast(0.dp)
     val coverSize = minOf(laneWidth, (titleTop - coverStart - 24.dp).coerceAtLeast(32.dp))
-    val coverTop = coverStart + ((titleTop - coverStart - coverSize) / 2).coerceAtLeast(0.dp)
+    val coverTop = balancedCoverTop(coverSize, titleTop)
 
-    // A normal square and its controls share the natural height-limited
-    // width. Do not enlarge the cover by consuming the title/seek spacing.
+    // The content follows the portrait safe-frame width; a normal square
+    // remains height-limited and centered without consuming title/seek spacing.
     // Only extremely shallow windows can need extra width for the existing
     // minimum transport hit targets; in that case keep them accessible.
     val ordinaryArtworkLane: TabletPortraitArtworkLane
@@ -305,10 +354,12 @@ internal class TabletPortraitLayout(width: Dp, height: Dp, status: Dp, navigatio
             val ordinaryTitleTop = titleTop + (ordinarySeekTop - seekTop)
             val ordinaryCoverSize = minOf(laneWidth,
                 (ordinaryTitleTop - coverStart - 40.dp).coerceAtLeast(32.dp))
-            val ordinaryCoverTop = coverStart +
-                ((ordinaryTitleTop - coverStart - ordinaryCoverSize) / 2).coerceAtLeast(0.dp)
+            val ordinaryCoverTop = balancedCoverTop(ordinaryCoverSize, ordinaryTitleTop)
+            // The resting playback controls share the playing square's edges.
+            // Keep all five transport slots reachable in unusually shallow windows.
+            val ordinaryLaneWidth = maxOf(ordinaryCoverSize, minOf(metrics.transportGroupWidth, laneWidth))
             return TabletPortraitArtworkLane(
-                maxOf(ordinaryCoverSize, metrics.transportGroupWidth).coerceAtMost(laneWidth),
+                ordinaryLaneWidth,
                 ordinaryCoverSize, ordinaryCoverTop,
                 ordinaryCoverSize * .75f, ordinaryCoverTop + ordinaryCoverSize * .125f,
                 ordinaryTitleTop, ordinarySeekTop,

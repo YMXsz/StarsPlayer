@@ -111,7 +111,7 @@ private fun DiscoveryUpdateCard(entry: DiscoveryEntry, width: Dp, landscape: Boo
 @Composable
 private fun BoxScope.DiscoveryAlbumBanner(entry: DiscoveryEntry, width: Dp, landscape: Boolean, summary: String) {
     val context = LocalContext.current
-    val coverUri = remember(entry.tracks) { entry.tracks.firstOrNull()?.albumId?.let(::albumArtworkUri) }
+    val coverUri = remember(entry.tracks) { entry.tracks.firstOrNull()?.let(::songArtworkUri) }
     val coverLoader = rememberListArtwork(context, coverUri, 512)
     val cover by coverLoader
     val portraitSource = LocalArtistCoverSource.current
@@ -150,7 +150,7 @@ private fun BoxScope.DiscoveryAlbumBanner(entry: DiscoveryEntry, width: Dp, land
 
 @Composable
 private fun DiscoveryCoverImage(song: DeviceSong, modifier: Modifier, pixels: Int) {
-    val loader = rememberListArtwork(LocalContext.current, remember(song.albumId) { albumArtworkUri(song.albumId) }, pixels)
+    val loader = rememberListArtwork(LocalContext.current, remember(song.id, song.albumId, song.artworkStamp) { songArtworkUri(song) }, pixels)
     val load by loader
     if (load.bitmap != null) ArtworkImage(load.bitmap, null, modifier.then(loader.fade))
 }

@@ -8,7 +8,7 @@
 
 一款注重视觉体验、逐字歌词动画和资料库管理的类Apple Music风格Android音乐播放器。
 
-`Android 12+` · `Kotlin` · `Jetpack Compose` · `0.1.0-beta.1`
+`Android 12+` · `Kotlin` · `Jetpack Compose` · `0.1.1-beta`
 
 [English](README.en.md) · [功能](#功能) · [界面预览](#界面预览) · [构建](#构建)
 

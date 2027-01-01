@@ -1669,25 +1669,10 @@ internal class LyricInkView(
                         plannedLayout(rubyText, wrapped, paint, available, duetRightAligned)
                     } else textLayout(rubyText, paint, width, rightAligned = duetRightAligned)
                 }
-                val rubyAdvance = rubyLayout?.let {
-                    if (alignToColumnStart && it.lineCount == 1) Layout.getDesiredWidth(rubyText, it.paint) else it.width.toFloat()
-                } ?: 0f
-                val rubyBodyWidth = if (rubyRuns.isNotEmpty()) {
-                    val overhang = rubyRuns.maxOf { ruby ->
-                        val center = (mainLayout.getPrimaryHorizontal(ruby.baseStart) +
-                            mainLayout.getPrimaryHorizontal(ruby.baseEnd)) / 2f
-                        maxOf(0f, ruby.layout.width / 2f - center, center + ruby.layout.width / 2f - mainLayout.width)
-                    }
-                    mainLayout.width + 2f * overhang
-                } else if (rubyPlacement != null && rubyLayout != null) {
-                    val center = (mainLayout.getPrimaryHorizontal(rubyPlacement.baseStart) +
-                        mainLayout.getPrimaryHorizontal(rubyPlacement.baseEnd)) / 2f
-                    val overhang = maxOf(0f, rubyLayout.width / 2f - center,
-                        center + rubyLayout.width / 2f - mainLayout.width)
-                    mainLayout.width + 2f * overhang
-                } else maxOf(mainLayout.width.toFloat(), rubyLayout?.width?.toFloat() ?: 0f)
-                val width = maxOf(1f, mainColumnWidth, readingColumnWidth, rubyAdvance,
-                    if (rubyPlacement != null || rubyRuns.isNotEmpty()) rubyBodyWidth else 0f)
+                // Ruby is an overlay: its overhang must not add gaps between body glyphs
+                // or influence line wrapping. Inline Roman reading keeps its old width rules.
+                val rubyBodyWidth = mainLayout.width.toFloat()
+                val width = maxOf(1f, mainColumnWidth, readingColumnWidth)
                 val readingGap = if (alignToColumnStart && readingLayout != null && next != null) {
                     val paint = checkNotNull(readingPaint)
                     val separators = readingWithSeparators.takeLastWhile(::isSpace) +
@@ -1813,25 +1798,87 @@ internal class LyricInkView(
                 val row = Array(end - start) { columns[start + it] }
                 val levels = ByteArray(row.size) { bidi.getLevelAt(row[it].offset).toByte() }
                 Bidi.reorderVisually(levels, 0, row, 0, row.size)
-                var left = x + if (rightAligned) available - rowWidth else 0f
+                val rowLeft = x + if (rightAligned) available - rowWidth else 0f
+                val lastOffset = columns[end - 1].offset
+                fun bodyShift(column: SpanColumn, rightToLeft: Boolean): Float {
+                    val room = (column.width - column.rubyBodyWidth * column.scale) / 2f
+                    return when {
+                        !alignToColumnStart -> 0f
+                        rightToLeft -> room
+                        else -> -room
+                    }
+                }
+                data class RowRuby(val column: Int, val run: Int, val layout: StaticLayout,
+                    val center: Float, val columnScale: Float)
+                var rowShift = 0f
+                val fittedRuby = if (row.any { it.ruby != null || it.rubyRuns.isNotEmpty() }) {
+                    val rubyOnRow = mutableListOf<RowRuby>()
+                    var cursor = rowLeft
+                    for ((columnIndex, column) in row.withIndex()) {
+                        val rtl = bidi.getLevelAt(column.offset) % 2 != 0
+                        val gap = if (column.offset == lastOffset) 0f else column.gap
+                        if (rtl) cursor += gap
+                        val shift = bodyShift(column, rtl)
+                        val mainLeft = cursor + (column.width - column.main.width * column.scale) / 2f + shift
+                        column.ruby?.let { layout ->
+                            val annotationLeft = column.rubyPlacement?.let { placement ->
+                                val center = (column.main.getPrimaryHorizontal(placement.baseStart) +
+                                    column.main.getPrimaryHorizontal(placement.baseEnd)) / 2f
+                                mainLeft + (center - layout.width / 2f) * column.scale
+                            } ?: alignedRubyLeft(column.main, mainLeft, layout, column.scale,
+                                cursor + (column.width - layout.width * column.scale) / 2f + shift)
+                            rubyOnRow += RowRuby(columnIndex, -1, layout,
+                                annotationLeft + layout.width * column.scale / 2f, column.scale)
+                        }
+                        column.rubyRuns.forEachIndexed { runIndex, run ->
+                            val center = (column.main.getPrimaryHorizontal(run.baseStart) +
+                                column.main.getPrimaryHorizontal(run.baseEnd)) / 2f
+                            rubyOnRow += RowRuby(columnIndex, runIndex, run.layout,
+                                mainLeft + center * column.scale, column.scale)
+                        }
+                        cursor += column.width + if (rtl) 0f else gap
+                    }
+                    // Adjacent annotations share the available space only when they are on the
+                    // same visual row. Unannotated neighbors are free overhang space.
+                    rubyOnRow.sortBy { it.center }
+                    val rubyWidths = rubyOnRow.map { it.layout.width * it.columnScale }
+                    val rubyScales = rubyFitScales(rubyOnRow.map { it.center }, rubyWidths, available.toFloat())
+                    // Edge overhang may move the entire row into its spare space, never its
+                    // individual body glyphs. If there is no spare space, uniformly reduce only
+                    // the annotation that would otherwise clip.
+                    val rowMin = rubyOnRow.indices.minOfOrNull { rubyOnRow[it].center - rubyWidths[it] * rubyScales[it] / 2f } ?: rowLeft
+                    val rowMax = rubyOnRow.indices.maxOfOrNull { rubyOnRow[it].center + rubyWidths[it] * rubyScales[it] / 2f } ?: (rowLeft + rowWidth)
+                    val shiftMin = x - rowLeft
+                    val shiftMax = (x + available - rowLeft - rowWidth).coerceAtLeast(shiftMin)
+                    rowShift = when {
+                        rowMin < x -> x - rowMin
+                        rowMax > x + available -> x + available - rowMax
+                        else -> 0f
+                    }.coerceIn(shiftMin, shiftMax)
+                    rubyOnRow.mapIndexed { i, ruby ->
+                        val center = ruby.center + rowShift
+                        val edgeWidth = (2f * minOf(center - x, x + available - center)).coerceAtLeast(1f)
+                        val fit = minOf(rubyScales[i], edgeWidth / rubyWidths[i].coerceAtLeast(1f)).coerceAtMost(1f)
+                        val layout = if (fit < 1f && ruby.layout.lineCount == 1) {
+                            val paint = TextPaint(ruby.layout.paint).apply { textSize *= fit }
+                            val width = ceil(Layout.getDesiredWidth(ruby.layout.text, paint)).toInt().coerceAtLeast(1)
+                            textLayout(ruby.layout.text.toString(), paint, width, rightAligned = rightAligned)
+                        } else ruby.layout
+                        (ruby.column to ruby.run) to (layout to (center - layout.width * ruby.columnScale / 2f))
+                    }.toMap()
+                } else emptyMap()
+                var left = rowLeft + rowShift
                 val rubyHeight = row.maxOf { maxOf(it.ruby?.height ?: 0, it.rubyRuns.maxOfOrNull { ruby -> ruby.layout.height } ?: 0) }
                 val mainTop = y + rubyHeight
                 val mainBaseline = row.maxOf { it.main.getLineBaseline(0) }
                 val mainDescent = row.maxOf { it.main.height - it.main.getLineBaseline(0) }
                 val readingBaseline = row.maxOf { it.reading?.getLineBaseline(0) ?: 0 } + if (paired) dp(typography.pronunciationLineGapDp) else 0f
                 val readingDescent = row.maxOf { it.reading?.let { layout -> layout.height - layout.getLineBaseline(0) } ?: 0 }
-                val lastOffset = columns[end - 1].offset
-                for (column in row) {
+                for ((columnIndex, column) in row.withIndex()) {
                     val rightToLeft = bidi.getLevelAt(column.offset) % 2 != 0
                     val gap = if (column.offset == lastOffset) 0f else column.gap
                     if (rightToLeft) left += gap
-                    val bodyWidth = column.rubyBodyWidth
-                    val bodyRoom = (column.width - bodyWidth * column.scale) / 2f
-                    val bodyShift = when {
-                        !alignToColumnStart -> 0f
-                        rightToLeft -> bodyRoom
-                        else -> -bodyRoom
-                    }
+                    val bodyShift = bodyShift(column, rightToLeft)
 
                     fun addCell(
                         layout: StaticLayout,
@@ -1868,23 +1915,14 @@ internal class LyricInkView(
                         blocks += block
                         return block
                     }
-                    val ruby = column.ruby?.let {
-                        val mainLeft = left + (column.width - column.main.width * column.scale) / 2f + bodyShift
-                        val fallback = left + (column.width - it.width * column.scale) / 2f + bodyShift
-                        addCell(it, mainTop - it.height + it.getLineBaseline(0), ruby = true,
-                            cellLeft = column.rubyPlacement?.let { placement ->
-                                val center = (column.main.getPrimaryHorizontal(placement.baseStart) +
-                                    column.main.getPrimaryHorizontal(placement.baseEnd)) / 2f
-                                mainLeft + (center - it.width / 2f) * column.scale
-                            } ?: alignedRubyLeft(column.main, mainLeft, it, left, column.width, column.scale, fallback))
+                    val ruby = fittedRuby[columnIndex to -1]?.let { (layout, rubyLeft) ->
+                        addCell(layout, mainTop - layout.height + layout.getLineBaseline(0), ruby = true,
+                            cellLeft = rubyLeft)
                     }
-                    val mappedRuby = column.rubyRuns.map { run ->
-                        val mainLeft = left + (column.width - column.main.width * column.scale) / 2f + bodyShift
-                        val center = (column.main.getPrimaryHorizontal(run.baseStart) +
-                            column.main.getPrimaryHorizontal(run.baseEnd)) / 2f
-                        addCell(run.layout, mainTop - run.layout.height + run.layout.getLineBaseline(0), ruby = true,
-                            cellLeft = mainLeft + (center - run.layout.width / 2f) * column.scale,
-                            rubyCellText = run.layout.text.toString()) to run
+                    val mappedRuby = column.rubyRuns.mapIndexed { runIndex, run ->
+                        val (layout, rubyLeft) = checkNotNull(fittedRuby[columnIndex to runIndex])
+                        addCell(layout, mainTop - layout.height + layout.getLineBaseline(0), ruby = true,
+                            cellLeft = rubyLeft, rubyCellText = run.layout.text.toString()) to run.copy(layout = layout)
                     }
                     val main = addCell(column.main, mainTop + mainBaseline)
                     val reading = if (paired) column.reading?.let {
@@ -1974,14 +2012,10 @@ internal class LyricInkView(
             if (centers.zipWithNext().any { (a, b) -> b <= a }) return emptyList()
             return groups.mapIndexed { i, group ->
                 val text = group.value.joinToString("") { it.text }
-                val natural = Layout.getDesiredWidth(text, paint).coerceAtLeast(1f)
-                // Adjacent explicit base ranges keep their own centers. Only compress a
-                // reading horizontally if its actual extent would collide with its neighbor.
-                val room = minOf(available.toFloat(),
-                    if (i > 0) centers[i] - centers[i - 1] else Float.MAX_VALUE,
-                    if (i < centers.lastIndex) centers[i + 1] - centers[i] else Float.MAX_VALUE)
-                    .coerceAtLeast(1f)
-                val rubyPaint = if (natural > room) TextPaint(paint).apply { textScaleX *= room / natural } else paint
+                val naturalWidth = ceil(Layout.getDesiredWidth(text, paint)).coerceAtLeast(1f)
+                val rubyPaint = if (naturalWidth > available) TextPaint(paint).apply {
+                    textSize *= available / naturalWidth
+                } else paint
                 val width = ceil(Layout.getDesiredWidth(text, rubyPaint)).toInt().coerceIn(1, available)
                 PositionedRuby(textLayout(text, rubyPaint, width), ranges[i].first, ranges[i].second)
             }
@@ -1990,8 +2024,7 @@ internal class LyricInkView(
         // Ruby is centered over the sung letters, not decorative punctuation. This is
         // independent of the existing StarsPlayer inline Romanization alignment.
         private fun alignedRubyLeft(
-            main: StaticLayout, mainLeft: Float, ruby: StaticLayout, columnLeft: Float,
-            columnWidth: Float, scale: Float, fallback: Float,
+            main: StaticLayout, mainLeft: Float, ruby: StaticLayout, scale: Float, fallback: Float,
         ): Float {
             if (main.lineCount != 1 || ruby.lineCount != 1) return fallback
             val source = main.text
@@ -2032,9 +2065,7 @@ internal class LyricInkView(
             if (start < 0 || end <= start) return fallback
             ruby.getSelectionPath(start, end, glyphPath)
             glyphPath.computeBounds(glyphBounds, true)
-            val centered = columnLeft + columnWidth / 2f - glyphBounds.centerX() * scale
-            val room = ((columnWidth - glyphBounds.width() * scale) / 2f).coerceAtLeast(0f)
-            return centered + (mainLeft + (sourceCenter - targetCenter) * scale - centered).coerceIn(-room, room)
+            return mainLeft + (sourceCenter - targetCenter) * scale
         }
         private fun alignedReadingLeft(
             main: Block,
@@ -2646,7 +2677,7 @@ internal class LyricInkView(
                     index == token.ruby.lastIndex -> cell.width
                     cell.rubyPlacement != null -> rubyBaseDistance(cell, cell.rubyPlacement.baseOffset(offset))
                         .coerceIn(previousEdge, cell.width)
-                    physical && cell.sharesColumn -> (ruby.x - cell.columnLeft + ruby.layout.getPrimaryHorizontal(offset) * ruby.scaleX)
+                    physical && cell.sharesColumn && !rubyOverhangsColumn(cell, ruby) -> (ruby.x - cell.columnLeft + ruby.layout.getPrimaryHorizontal(offset) * ruby.scaleX)
                         .coerceIn(previousEdge, cell.width)
                     physical -> with(checkNotNull(rubyBounds)) {
                         (cell.width * (ruby.layout.getPrimaryHorizontal(offset) - left) / width)
@@ -2747,6 +2778,10 @@ internal class LyricInkView(
             return ((position - origin) * cell.main.scaleX).coerceIn(0f, cell.width)
         }
 
+        private fun rubyOverhangsColumn(cell: TimedCell, ruby: Block): Boolean =
+            ruby.x < cell.columnLeft - .5f ||
+                ruby.x + ruby.layout.width * ruby.scaleX > cell.columnLeft + cell.width + .5f
+
         private fun projectAnnotationSweep(cell: TimedCell, ruby: Block, feather: Float) {
             val placement = cell.rubyPlacement
             val bounds = ruby.bands.singleOrNull()?.inkBounds
@@ -2758,7 +2793,7 @@ internal class LyricInkView(
                     return
                 }
             }
-            if (cell.sharesColumn) {
+            if (cell.sharesColumn && !rubyOverhangsColumn(cell, ruby)) {
                 val origin = (cell.columnLeft - ruby.x) / ruby.scaleX
                 ruby.bands.single().sweep = LyricSweepBand(origin, cell.distance, feather, ruby.scaleX)
                 return
@@ -2867,9 +2902,6 @@ internal class LyricInkView(
     }
 
     private fun drawLyric(canvas: Canvas) {
-        glyphInk.hdrMaskOutput = Build.VERSION.SDK_INT >= 33 &&
-            (rootView.layoutParams as? android.view.WindowManager.LayoutParams)?.colorMode ==
-                android.content.pm.ActivityInfo.COLOR_MODE_HDR
         val now = SystemClock.uptimeMillis()
         val motion = annotationReflow
         val annotationProgress = motion?.progress(now) ?: 1f

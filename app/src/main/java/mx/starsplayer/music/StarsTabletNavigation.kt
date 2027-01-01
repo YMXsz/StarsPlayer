@@ -846,9 +846,9 @@ private fun SidebarPinnedRow(
     GlasmioSidebarRow(pin.title, selected = editing || selected, modifier = reorder.row.padding(vertical = if (editing) 2.dp else 0.dp), onClick = if (editing) null else onOpen,
         leading = {
             when (pin) {
-                is PinnedLibraryItem.Song -> SongThumbnail(pin.song.albumId, Modifier.size(28.dp), corner = 5.dp, gridSong = pin.song)
+                is PinnedLibraryItem.Song -> SongThumbnail(pin.song, Modifier.size(28.dp), corner = 5.dp, gridSong = pin.song)
                 is PinnedLibraryItem.Group -> if (pin.artist) ArtistListCover(pin.group.route, Modifier.size(28.dp))
-                    else SongThumbnail(pin.group.cover.albumId, Modifier.size(28.dp), corner = 5.dp, gridSong = pin.group.cover)
+                    else SongThumbnail(pin.group.cover, Modifier.size(28.dp), corner = 5.dp, gridSong = pin.group.cover)
                 is PinnedLibraryItem.Playlist -> {
                     val origin = rememberPlaylistEntryOrigin(pin.entry, 5.dp)
                     PlaylistEntryArtwork(pin.entry, coverFor, albumIdsFor, origin, Modifier.size(28.dp), 28.dp)

@@ -678,7 +678,7 @@ private fun PlaylistDetailTrackRow(song: DeviceSong, onPlay: () -> Unit, icon: S
     Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).heightIn(min = 50.dp).clickable(onClick = onPlay),
             verticalAlignment = Alignment.CenterVertically) {
-            SongThumbnail(song.albumId, Modifier.size(40.dp), corner = 5.dp,
+            SongThumbnail(song, Modifier.size(40.dp), corner = 5.dp,
                 missingBackground = ink.copy(alpha = .10f)) {
                 SfIcon("music.note", null, size = 18.dp, tint = muted)
             }

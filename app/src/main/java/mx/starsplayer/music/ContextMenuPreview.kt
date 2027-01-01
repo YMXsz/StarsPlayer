@@ -260,7 +260,7 @@ internal fun ContextPreviewSource.songPreview(song: DeviceSong, player: Boolean 
     kind: ContextPreviewKind = ContextPreviewKind.Song, sourceArtSize: Dp = 40.dp, sourceInset: Dp = 18.dp,
     trackNumber: Int? = null, miniPlaying: Boolean = false, miniHasNext: Boolean = true) =
     bounds()?.let { ContextMenuPreview(this, it, song.title, song.artist, song.album.takeIf { !song.albumTitleMissing },
-        albumArtworkUri(song.albumId), player, open, kind, sourceArtSize, sourceInset, trackNumber, miniPlaying, miniHasNext) }
+        songArtworkUri(song), player, open, kind, sourceArtSize, sourceInset, trackNumber, miniPlaying, miniHasNext) }
 
 /** Only the drag-away animation clips the artist line; resting metadata uses natural text height. */
 internal fun contextArtistSubtitleHeightLimit(visible: Float, contentScale: Float, fontScale: Float): Dp? =
@@ -638,7 +638,7 @@ internal fun Modifier.albumPreviewAction(group: HubGroup, enabled: Boolean = tru
         if (!enabled || bounds == null) false
         else {
             hooks.open(group, ContextMenuPreview(source, bounds, group.title, group.subtitle,
-                cover = albumArtworkUri(group.cover.albumId), open = onClick, kind = ContextPreviewKind.Cover,
+                cover = songArtworkUri(group.cover), open = onClick, kind = ContextPreviewKind.Cover,
                 pinnedAlbumRoute = group.route.takeIf { pinnedAlbum }), locals)
             true
         }

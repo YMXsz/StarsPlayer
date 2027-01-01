@@ -11,6 +11,30 @@ internal const val MaxLyricsBytes = 2 * 1024 * 1024
 /** Read only metadata bytes, never load or copy the audio payload. */
 internal fun readEmbeddedLyrics(channel: SeekableByteChannel): String? = readEmbeddedText(channel, EmbeddedText.Lyrics)
 
+/** Read only the explicitly named TTML metadata field, never ordinary lyrics. */
+internal fun readEmbeddedTtmlLyrics(channel: SeekableByteChannel): String? = readEmbeddedText(channel, EmbeddedText.TtmlLyrics)
+
+private val ttmlRootTag = Regex("<(?:[A-Za-z_][\\w.-]*:)?tt(?=[\\s>/])")
+
+/** Resolve sources lazily, so a valid sidecar never opens the audio file and a
+ * valid TTMLLYRICS tag never reads lower-priority ordinary lyrics. */
+internal suspend fun <S, T> selectPlayerLyrics(
+    sidecars: List<S>,
+    readSidecar: suspend (S) -> Pair<String, Boolean>?,
+    readTtml: suspend () -> String?,
+    readOrdinary: suspend () -> String?,
+    parse: suspend (String, Boolean) -> T?,
+): T? {
+    for (sidecar in sidecars) {
+        val (text, allowPlain) = readSidecar(sidecar) ?: continue
+        parse(text, allowPlain)?.let { return it }
+    }
+    readTtml()?.trim()?.removePrefix("\uFEFF")?.trimStart()?.let { text ->
+        if (text.startsWith('<') && ttmlRootTag.containsMatchIn(text)) parse(text, false)?.let { return it }
+    }
+    return readOrdinary()?.let { parse(it, true) }
+}
+
 internal fun readEmbeddedCopyright(channel: SeekableByteChannel): String? =
     readEmbeddedText(channel, EmbeddedText.Copyright)?.trimMetadataText()?.take(1024)
 
@@ -38,8 +62,9 @@ private fun explicitCompilation(key: String, value: String): String? {
 }
 
 private enum class EmbeddedText {
-    Lyrics, Copyright, ReleaseDate, AlbumDate, Compilation;
+    Lyrics, TtmlLyrics, Copyright, ReleaseDate, AlbumDate, Compilation;
     val date get() = this == ReleaseDate || this == AlbumDate
+    val lyrics get() = this == Lyrics || this == TtmlLyrics
 }
 
 private val releaseDateFields = setOf("RELEASETIME", "RELEASEDATE", "RELEASE DATE", "RELEASE TIME")
@@ -49,12 +74,20 @@ private fun String.trimMetadataText(): String? =
     trim('\u0000', '\uFEFF', ' ', '\r', '\n', '\t').takeIf(String::isNotBlank)
 
 private val copyrightFields = setOf("COPYRIGHT", "COPYRIGHT NOTICE", "PHONOGRAM", "PHONOGRAM COPYRIGHT")
+private val ordinaryLyricFields = setOf("SYNCEDLYRICS", "SYNCED LYRICS", "LYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS")
+private val ttmlLyricFields = setOf("TTMLLYRICS")
 
 private fun readEmbeddedText(channel: SeekableByteChannel, field: EmbeddedText): String? {
     val input = TagInput(channel)
     val header = input.at(0, minOf(12L, input.length).toInt())
     return when {
-        header.ascii(0, 3) == "ID3" -> id3Lyrics(input, 0, input.length, field)
+        header.ascii(0, 3) == "ID3" -> {
+            val offset = if (header.size >= 10) 10L + header.number(6, 4, bits = 7) +
+                if (header[3].toInt() == 4 && header[5].toInt() and 0x10 != 0) 10L else 0L else 0L
+            if (field.lyrics && offset in 10L..(input.length - 4) && input.at(offset, 4).ascii(0, 4) == "fLaC")
+                flacLyrics(input, field, offset) ?: id3Lyrics(input, 0, offset, field)
+            else id3Lyrics(input, 0, input.length, field)
+        }
         header.ascii(0, 4) == "fLaC" -> flacLyrics(input, field)
         header.ascii(0, 4) == "OggS" -> oggLyrics(input, field)
         header.ascii(0, 4) == "RIFF" && header.ascii(8, 4) == "WAVE" -> waveLyrics(input, field)
@@ -89,8 +122,8 @@ private fun ByteArray.number(start: Int, count: Int, little: Boolean = false, bi
     return value
 }
 
-private fun flacLyrics(input: TagInput, field: EmbeddedText): String? {
-    var start = 4L
+private fun flacLyrics(input: TagInput, field: EmbeddedText, offset: Long = 0L): String? {
+    var start = offset + 4L
     repeat(128) {
         if (start > input.length - 4) return null
         val header = input.at(start, 4)
@@ -119,7 +152,8 @@ private fun vorbisLyrics(data: ByteArray, offset: Int, field: EmbeddedText): Str
     val count = nextInt()
     val fields = mutableMapOf<String, String>()
     val keys = when (field) {
-        EmbeddedText.Lyrics -> setOf("SYNCEDLYRICS", "SYNCED LYRICS", "LYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS")
+        EmbeddedText.Lyrics -> ordinaryLyricFields
+        EmbeddedText.TtmlLyrics -> ttmlLyricFields
         EmbeddedText.Copyright -> copyrightFields
         EmbeddedText.ReleaseDate -> releaseDateFields
         EmbeddedText.AlbumDate -> albumDateFields
@@ -199,7 +233,7 @@ private fun mp4Lyrics(input: TagInput, start: Long, end: Long, depth: Int, field
             "\u00a9lyr" -> if (field == EmbeddedText.Lyrics) mp4Lyrics(input, payload, next, depth + 1, field, true) else null
             "\u00a9day" -> if (field == EmbeddedText.AlbumDate) mp4Lyrics(input, payload, next, depth + 1, field, true) else null
             "cpil" -> if (field == EmbeddedText.Compilation) mp4Lyrics(input, payload, next, depth + 1, field, true) else null
-            "----" -> if (field.date || field == EmbeddedText.Compilation) mp4FreeformDate(input, payload, next, field) else null
+            "----" -> if (field.date || field.lyrics || field == EmbeddedText.Compilation) mp4FreeformDate(input, payload, next, field) else null
             "cprt", "\u00a9cpy" -> if (field == EmbeddedText.Copyright) {
                 val size = (next - payload).toInt()
                 mp4Lyrics(input, payload, next, depth + 1, field, true) ?: if (size in 7..4096 && kind == "cprt" &&
@@ -227,6 +261,8 @@ private fun mp4Lyrics(input: TagInput, start: Long, end: Long, depth: Int, field
 
 private fun mp4FreeformDate(input: TagInput, start: Long, end: Long, field: EmbeddedText): String? {
     val keys = when (field) {
+        EmbeddedText.Lyrics -> ordinaryLyricFields
+        EmbeddedText.TtmlLyrics -> ttmlLyricFields
         EmbeddedText.ReleaseDate -> releaseDateFields
         EmbeddedText.Compilation -> compilationFields
         else -> albumDateFields
@@ -248,7 +284,7 @@ private fun mp4FreeformDate(input: TagInput, start: Long, end: Long, field: Embe
                 key = String(input.at(pos + 12, (size - 12).toInt()), Charsets.UTF_8)
                     .trimMetadataText()?.uppercase(Locale.ROOT)
             }
-            "data" -> if (size in 17..1024) {
+            "data" -> if (size in 17..(if (field.lyrics) MaxLyricsBytes.toLong() + 16 else 1024L)) {
                 val type = input.at(pos + 8, 4).number(0, 4) and 0xffffff
                 value = String(input.at(pos + 16, (size - 16).toInt()),
                     if (type == 2L) Charsets.UTF_16BE else Charsets.UTF_8).trimMetadataText()
@@ -269,7 +305,6 @@ private fun waveLyrics(input: TagInput, field: EmbeddedText): String? {
         if (size > input.length - start) return null
         if (head.ascii(0, 4).equals("id3 ", ignoreCase = true)) {
             id3Lyrics(input, start, start + size, field)?.let { return it }
-            if (field == EmbeddedText.Lyrics) return null
         }
         if (field == EmbeddedText.Copyright && head.ascii(0, 4) == "LIST" && size >= 4 && input.at(start, 4).ascii(0, 4) == "INFO") {
             var field = start + 4L
@@ -330,7 +365,8 @@ private fun id3Lyrics(input: TagInput, start: Long, end: Long, field: EmbeddedTe
         val blockedFlags = if (version == 4) 0x4D else 0xE0
         val matches = when (field) {
             EmbeddedText.Copyright -> name in setOf("TCOP", "TCR", "TXXX", "TXX")
-            EmbeddedText.Lyrics -> name in setOf("ULT", "USLT", "SLT", "SYLT")
+            EmbeddedText.Lyrics -> name in setOf("ULT", "USLT", "SLT", "SYLT", "TXXX", "TXX")
+            EmbeddedText.TtmlLyrics -> name in setOf("TXXX", "TXX")
             EmbeddedText.ReleaseDate -> name in setOf("TDRL", "TXXX", "TXX")
             EmbeddedText.AlbumDate -> name in setOf("TDOR", "TXXX", "TXX")
             EmbeddedText.Compilation -> name in setOf("TCMP", "TCP", "TXXX", "TXX")
@@ -338,7 +374,8 @@ private fun id3Lyrics(input: TagInput, start: Long, end: Long, field: EmbeddedTe
         if (format and blockedFlags == 0 && matches) {
             val slice = tag.copyOfRange(payload, next)
             val frame = if (version == 4 && (format and 2 != 0 || flags and 128 != 0)) removeUnsync(slice) else slice
-            if (field != EmbeddedText.Lyrics && frame.isNotEmpty()) {
+            val customText = name == "TXXX" || name == "TXX"
+            if ((field != EmbeddedText.Lyrics || customText) && frame.isNotEmpty()) {
                 val charset = when (frame[0].toInt()) {
                     0 -> Charsets.ISO_8859_1
                     1 -> Charsets.UTF_16
@@ -349,6 +386,8 @@ private fun id3Lyrics(input: TagInput, start: Long, end: Long, field: EmbeddedTe
                 charset?.let {
                     val decoded = String(frame, 1, frame.size - 1, it)
                     val keys = when (field) {
+                        EmbeddedText.Lyrics -> ordinaryLyricFields
+                        EmbeddedText.TtmlLyrics -> ttmlLyricFields
                         EmbeddedText.ReleaseDate -> releaseDateFields
                         EmbeddedText.AlbumDate -> albumDateFields
                         EmbeddedText.Compilation -> compilationFields
@@ -365,7 +404,9 @@ private fun id3Lyrics(input: TagInput, start: Long, end: Long, field: EmbeddedTe
                             decoded.substringAfter('\u0000', "").trimMetadataText()
                         } else null
                     } else decoded.trimMetadataText()
-                    if (field != EmbeddedText.Compilation && value != null && (!field.date || parseAlbumReleaseDate(value) != null)) return value
+                    if (field == EmbeddedText.Lyrics) {
+                        if (plain == null) plain = value
+                    } else if (field != EmbeddedText.Compilation && value != null && (!field.date || parseAlbumReleaseDate(value) != null)) return value
                 }
             } else if (name == "SLT" || name == "SYLT") {
                 id3Text(frame, timed = true)?.let { return it }

@@ -88,8 +88,8 @@ internal class LocalCoverIndex(
     val album: Map<Long, LocalCoverFiles> = emptyMap(),
     val artist: Map<String, CoverFile> = emptyMap(),
 ) {
-    fun forSong(song: DeviceSong?): LocalCoverFiles? = song?.let { track[it.id] ?: album[it.albumId] }
-    fun forAlbum(song: DeviceSong?): LocalCoverFiles? = song?.let { album[it.albumId] ?: track[it.albumArtworkTrackId] }
+    fun forSong(song: DeviceSong?): LocalCoverFiles? = song?.let { track[it.id] ?: if (it.albumTitleMissing) null else album[it.albumId] }
+    fun forAlbum(song: DeviceSong?): LocalCoverFiles? = song?.let { (if (it.albumTitleMissing) null else album[it.albumId]) ?: track[it.albumArtworkTrackId] }
     fun artistUri(route: String): Uri? = artist[artistContentRoute(route)]?.uri
 }
 internal val LocalCoverIndexState = staticCompositionLocalOf { LocalCoverIndex() }

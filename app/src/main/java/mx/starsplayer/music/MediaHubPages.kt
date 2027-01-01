@@ -577,11 +577,13 @@ private fun HubArtwork(
 ) {
     val context = LocalContext.current
     // A media track is never a source of portrait artwork.
-    val id = song?.albumId?.takeIf { it > 0 && symbol != ArtistIconName }
-    val coverUri = remember(id) { id?.let(::albumArtworkUri) }
+    val coverSong = song.takeIf { symbol != ArtistIconName }
+    val coverUri = remember(coverSong?.id, coverSong?.albumId, coverSong?.artworkStamp) {
+        coverSong?.let(::songArtworkUri)
+    }
     val loader = rememberListArtwork(context, coverUri, pixels, allowSmallerPreview = pixels < 600, fadeMissing = true)
     val load by loader
-    val gridSong = song.takeIf { id != null && pixels >= 256 && !coloredOverlay }
+    val gridSong = coverSong.takeIf { coverUri != null && pixels >= 256 && !coloredOverlay }
     var gridTarget by remember(gridSong?.id) { mutableIntStateOf(0) }
     val original by rememberGridAlbumArtwork(context, gridSong, gridTarget)
     val bitmap = preferGridArtwork(original, load.bitmap, gridTarget)

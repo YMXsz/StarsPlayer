@@ -28,9 +28,29 @@ class MusicMetadataTest {
         assertTrue(a.albumTitleMissing)
         assertEquals("未知专辑", a.album)
         assertEquals("歌曲艺人", a.artist)
-        assertEquals(listOf("未知专辑", "未知专辑"), catalog.albums.map(HubGroup::title))
-        assertEquals(listOf("未知艺人", "未知艺人"), catalog.albums.map(HubGroup::subtitle))
-        assertEquals(2, catalog.albums.map(HubGroup::route).distinct().size)
+        assertEquals(0L, a.albumId)
+        assertEquals(0L, b.albumId)
+        assertTrue(catalog.albums.isEmpty())
+        assertEquals(listOf(1L, 2L), listOf(a.id, b.id))
+        assertEquals(a.artist, b.artist)
+    }
+
+    @Test fun invalidArtistTokensDoNotCreateDisplayedOrIndexedArtists() {
+        val names = listOf("\u9ec4\u9f84", "\u9ec4\u9704\u4e91", "\uFFFD\uFFFD", "\uFFFD\uFFFD\uFFFD", " \u9ec4\u9f84 ")
+        val expected = names.take(2)
+        assertEquals(expected, track(artists = names).artists)
+        assertEquals(expected, indexedSongArtists(names, "Song"))
+        assertEquals(emptyList<String>(), titleGuestArtists("Song (feat. \uFFFD\uFFFD)"))
+        assertNull(knownArtistMetadata("\uFFFD"))
+        assertEquals("?", knownArtistMetadata("?"))
+    }
+
+    @Test fun folderFallbackDetectionMatchesParentOnly() {
+        assertTrue(isPossibleFolderAlbum("Folder", "/Music/Folder/file.flac"))
+        assertTrue(isPossibleFolderAlbum("folder", "C:\\Music\\Folder\\file.flac"))
+        assertFalse(isPossibleFolderAlbum("Music", "/Music/Folder/file.flac"))
+        assertFalse(isPossibleFolderAlbum("Folder", "file.flac"))
+        assertFalse(isPossibleFolderAlbum("Folder", null))
     }
 
     @Test fun titledAlbumUsesAlbumThenTrackThenUnknownArtist() {

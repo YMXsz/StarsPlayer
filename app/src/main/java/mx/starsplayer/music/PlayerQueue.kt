@@ -1116,7 +1116,7 @@ private fun QueueSong(song: DeviceSong, enabled: Boolean, onClick: () -> Unit, m
         } else Modifier)
         .padding(start = sideInset, end = sideInset - 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        SongThumbnail(song.albumId, Modifier.size(artworkSize), corner = 5.dp, darkOutline = true)
+        SongThumbnail(song, Modifier.size(artworkSize), corner = 5.dp, darkOutline = true)
         Spacer(Modifier.width(queueSongArtworkGap(tabletPane)))
         Column(Modifier.weight(1f)) {
             MixedMusicText(song.title, color = Color.White, fontSize = if (tabletPane) 16.sp else 14.sp, lineHeight = if (tabletPane) 22.sp else 18.sp,

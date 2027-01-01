@@ -215,15 +215,17 @@ internal fun artistSongsRoute(route: String): String = "artistSongs/" + route
 internal fun artistSongsContentRoute(route: String): String = route.removePrefix("artistSongs/")
 
 internal fun artistReleaseSections(albums: List<HubGroup>, artist: String): List<Pair<Int, List<HubGroup>>> {
-    val featuredOn = albums.filter { album ->
+    val creditedAlbums = albums.filter { album -> album.tracks.any { track ->
+        track.artists.any { it.equals(artist, true) }
+    } }
+    val featuredOn = creditedAlbums.filter { album ->
         album.tracks.mapNotNull { knownMusicMetadata(it.albumArtist) }.distinct()
             .let { credits ->
                 if (credits.isNotEmpty()) credits.none { isCreditedAlbumArtist(it, artist) }
-                else album.tracks.any { track -> track.indexedArtists.any { it.equals(artist, true) } } &&
-                    album.tracks.none { track -> track.artists.any { it.equals(artist, true) } }
+                else false
             }
     }
-    val primary = albums - featuredOn.toSet()
+    val primary = creditedAlbums - featuredOn.toSet()
     val singles = primary.filter { albumReleaseType(it.title) != AlbumReleaseType.Album }
     return listOf(
         R.string.library_albums to (primary - singles.toSet()),

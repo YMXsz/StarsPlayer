@@ -210,7 +210,7 @@ internal fun LyricShareSheet(
     }
     val backdrop = rememberLayerBackdrop()
     val replacementBackdrop = rememberLayerBackdrop()
-    val artwork by rememberArtwork(context, albumArtworkUri(request.song.albumId), 144)
+    val artwork by rememberArtwork(context, songArtworkUri(request.song), 144)
     val palette by produceState(Color(0xff526783), artwork) {
         val bmp = artwork ?: return@produceState
         value = withContext(Dispatchers.Default) {
@@ -351,7 +351,7 @@ internal fun LyricShareSheet(
                         Row(Modifier.fillMaxWidth().topEdgeDismissDrag(drag) { !closing && visibility.value > .99f }
                             .padding(horizontal = 22.dp, vertical = 16.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            SongThumbnail(request.song.albumId, Modifier.size(54.dp), corner = 12.dp)
+                            SongThumbnail(request.song, Modifier.size(54.dp), corner = 12.dp)
                             Column(Modifier.weight(1f)) {
                                 Text(stringResource(R.string.lyric_share_selected, selection?.count() ?: 0),
                                     color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)

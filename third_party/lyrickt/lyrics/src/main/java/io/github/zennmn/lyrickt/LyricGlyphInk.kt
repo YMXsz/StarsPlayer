@@ -220,47 +220,71 @@ internal class LyricGlyphInk private constructor(
         private val queuedBodies = HashSet<Shape>()
         private val shaderToBand = Matrix()
         private val shaderToBitmap = Matrix()
-        internal var hdrMaskOutput = false
 
-        // In an HDR window, ALPHA_8 image drawing can turn partially opaque white
+        // ALPHA_8 image drawing on some hardware/color-space pipelines can turn partially opaque white
         // ink into gray translucent ink. Sample the glyph and sweep as coverage,
         // not as color, and premultiply white exactly once. No per-glyph saveLayer.
         private val flatInk by lazy {
             LinearGradient(0f, 0f, 1f, 0f, Color.WHITE, Color.WHITE, Shader.TileMode.CLAMP)
         }
-        private val hdrInkPaint by lazy { Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG) }
-        private val hdrInkShader by lazy {
-            RuntimeShader("""
-                uniform shader glyphMask;
-                uniform shader inkMask;
-                uniform float2 glyphOrigin;
-                uniform float2 glyphPixelsPerUnit;
-                uniform float opacity;
-                layout(color) uniform half4 inkColor;
-                half4 main(float2 p) {
-                    half glyph = glyphMask.eval((p - glyphOrigin) * glyphPixelsPerUnit).a;
-                    half alpha = clamp(glyph * inkMask.eval(p).a * opacity, 0.0, 1.0);
-                    return half4(inkColor.rgb * alpha, alpha);
+        private val coverageInkPaint by lazy { Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG) }
+        private val coverageInkShader: RuntimeShader? by lazy {
+            // An unavailable/vendor-rejected RuntimeShader is tried once per cache only.
+            // Retain the existing bitmap path as a safe fallback.
+            runCatching {
+                RuntimeShader("""
+                    uniform shader glyphMask;
+                    uniform shader inkMask;
+                    uniform float2 glyphOrigin;
+                    uniform float2 glyphPixelsPerUnit;
+                    uniform float opacity;
+                    layout(color) uniform half4 inkColor;
+                    half4 main(float2 p) {
+                        half glyph = glyphMask.eval((p - glyphOrigin) * glyphPixelsPerUnit).a;
+                        half alpha = clamp(glyph * inkMask.eval(p).a * opacity, 0.0, 1.0);
+                        return half4(inkColor.rgb * alpha, alpha);
+                    }
+                """.trimIndent()).apply {
+                    setColorUniform("inkColor", Color.WHITE)
                 }
-            """.trimIndent()).apply {
-                setColorUniform("inkColor", Color.WHITE)
-            }
+            }.onFailure { android.util.Log.w("LyricKt", "Coverage ink shader unavailable; using bitmap ink", it) }.getOrNull()
+        }
+
+        private var coverageInkDisabled = false
+        private var coverageInkValidated = false
+
+        private fun drawCoverageInk(canvas: Canvas, texture: Texture, bounds: RectF, paint: Paint,
+            coverage: RuntimeShader) {
+            val bitmap = texture.bitmap
+            coverage.setInputShader("glyphMask", texture.maskShader)
+            coverage.setInputShader("inkMask", paint.shader ?: flatInk)
+            coverage.setFloatUniform("glyphOrigin", bounds.left, bounds.top)
+            coverage.setFloatUniform("glyphPixelsPerUnit", bitmap.width / bounds.width(), bitmap.height / bounds.height())
+            coverage.setFloatUniform("opacity", paint.alpha / 255f)
+            coverageInkPaint.shader = coverage
+            canvas.drawRect(bounds, coverageInkPaint)
         }
 
         internal fun drawTexture(canvas: Canvas, texture: Texture, bounds: RectF, paint: Paint) {
             val bitmap = texture.bitmap
             val shader = paint.shader
-            if (hdrMaskOutput && canvas.isHardwareAccelerated && Build.VERSION.SDK_INT >= 33 &&
-                bitmap.config == Bitmap.Config.ALPHA_8 && !bounds.isEmpty) {
-                val hdr = hdrInkShader
-                hdr.setInputShader("glyphMask", texture.maskShader)
-                hdr.setInputShader("inkMask", shader ?: flatInk)
-                hdr.setFloatUniform("glyphOrigin", bounds.left, bounds.top)
-                hdr.setFloatUniform("glyphPixelsPerUnit", bitmap.width / bounds.width(), bitmap.height / bounds.height())
-                hdr.setFloatUniform("opacity", paint.alpha / 255f)
-                hdrInkPaint.shader = hdr
-                canvas.drawRect(bounds, hdrInkPaint)
-                return
+            val coverage = if (!coverageInkDisabled && shouldUseCoverageInk(Build.VERSION.SDK_INT,
+                    canvas.isHardwareAccelerated, bitmap.config == Bitmap.Config.ALPHA_8, !bounds.isEmpty))
+                coverageInkShader else null
+            if (coverage != null) {
+                if (coverageInkValidated) {
+                    drawCoverageInk(canvas, texture, bounds, paint, coverage)
+                    return
+                }
+                // Also guard the first shader binding/recording. Subsequent frames
+                // take the normal direct path, or the old path after one failure.
+                if (runCatching { drawCoverageInk(canvas, texture, bounds, paint, coverage) }
+                        .onFailure { android.util.Log.w("LyricKt", "Coverage ink binding failed; using bitmap ink", it) }
+                        .isSuccess) {
+                    coverageInkValidated = true
+                    return
+                }
+                coverageInkDisabled = true
             }
             if (shader == null || bitmap.config != Bitmap.Config.ALPHA_8) {
                 canvas.drawBitmap(bitmap, null, bounds, paint)
@@ -464,6 +488,12 @@ internal class LyricGlyphInk private constructor(
         }
 
         companion object {
+            // Do not infer actual hardware compositing from Window.colorMode: an
+            // OEM can still render into a wide/HDR composition space in default mode.
+            internal fun shouldUseCoverageInk(
+                api: Int, hardware: Boolean, alphaMask: Boolean, nonEmpty: Boolean,
+            ): Boolean = api >= 33 && hardware && alphaMask && nonEmpty
+
             private const val MIN_LYRIC_BYTES = 16 * 1024 * 1024
             private const val MAX_LYRIC_BYTES = 24 * 1024 * 1024
             private const val REFERENCE_SCALED_DENSITY = 3f

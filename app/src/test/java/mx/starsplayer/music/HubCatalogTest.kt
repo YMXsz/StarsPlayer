@@ -25,8 +25,9 @@ class HubCatalogTest {
         val catalog = HubCatalog(listOf(a, b, c))
         assertEquals(listOf("One", "Two"), catalog.artists.map(HubGroup::title))
         assertEquals(listOf(a, b), catalog.groups.getValue("hubArtist:two").tracks)
-        assertEquals(3, catalog.albums.size)
-        assertEquals("Unknown Album", catalog.groups.getValue(c.hubAlbumRoute()).title)
+        assertEquals(2, catalog.albums.size)
+        assertFalse(c.hubAlbumRoute() in catalog.groups)
+        assertEquals(c, catalog.byId[c.id])
     }
 
     @Test fun albumCreditsComeFromAlbumArtistEvenWhenItsCoverTrackHasNoTag() {
@@ -49,8 +50,8 @@ class HubCatalogTest {
         val noAlbum = track(5, 60, 0, "", "Solo Five")
         val saved = listOf(newest, missing, withoutId, noAlbum)
         val recent = recentLibraryAlbums(saved, HubCatalog(saved), HubCatalog(listOf(older) + saved))
-        assertEquals(listOf("Compilation", "Missing", "Unindexed", "Unknown Album"), recent.map { it.title })
-        assertEquals(listOf("Compilation Credit", "Solo Three", "Unindexed Credit", "Unknown Artist"), recent.map { it.subtitle })
+        assertEquals(listOf("Compilation", "Missing", "Unindexed"), recent.map { it.title })
+        assertEquals(listOf("Compilation Credit", "Solo Three", "Unindexed Credit"), recent.map { it.subtitle })
         assertEquals(listOf(newest), recent.first().tracks)
         assertEquals(older, recent.first().cover)
     }

@@ -82,3 +82,18 @@ internal fun SongThumbnail(
     val uri = remember(albumId) { albumArtworkUri(albumId) }
     ListArtworkThumbnail(uri, modifier, corner, darkOutline = darkOutline, missingBackground = missingBackground, gridSong = gridSong, missing = missing)
 }
+
+@Composable
+internal fun SongThumbnail(
+    song: DeviceSong,
+    modifier: Modifier,
+    corner: Dp,
+    darkOutline: Boolean = listArtworkOnDarkSurface(),
+    missingBackground: Color = Color.Unspecified,
+    gridSong: DeviceSong? = null,
+    missing: @Composable BoxScope.() -> Unit = defaultMissingArtwork,
+) {
+    val uri = remember(song.id, song.albumId, song.albumTitleMissing, song.dateAdded, song.artworkStamp) { songArtworkUri(song) }
+    ListArtworkThumbnail(uri, modifier, corner, darkOutline = darkOutline, missingBackground = missingBackground,
+        gridSong = gridSong, missing = missing)
+}

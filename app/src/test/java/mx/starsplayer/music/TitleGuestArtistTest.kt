@@ -19,20 +19,20 @@ class TitleGuestArtistTest {
         }
     }
 
-    @Test fun indexesGuestInArtistCatalogWithoutChangingOriginalSongOrAlbumCredit() {
+    @Test fun titleGuestIsNotAnArtistUnlessPresentInPrimaryMetadata() {
         val a = song(1, "Song (feat. guest)", album = "First")
         val b = song(2, "Next", listOf("Guest"), album = "Second")
         val catalog = HubCatalog(listOf(a, b))
         val guest = catalog.artists.single { it.route == "hubArtist:guest" }
         assertEquals("Guest", guest.title)
-        assertEquals(listOf(a, b), guest.tracks)
+        assertEquals(listOf(b), guest.tracks)
         assertEquals(listOf("Primary"), a.artists)
         assertEquals("Primary", a.artist)
         assertEquals("Primary", catalog.albums.first { it.cover == a }.subtitle)
-        assertEquals(listOf("hubArtist:primary", "hubArtist:guest"), catalog.creditedArtists(a).map(HubGroup::route))
-        assertEquals(setOf("First", "Second"), artistDetailAlbums(guest, catalog).map(HubGroup::title).toSet())
+        assertEquals(listOf("hubArtist:primary"), catalog.creditedArtists(a).map(HubGroup::route))
+        assertEquals(setOf("Second"), artistDetailAlbums(guest, catalog).map(HubGroup::title).toSet())
         assertTrue(rankHubSearch(catalog, "Guest").hits.any { it is HubSearchHit.Group && it.entry.route == guest.route })
-        assertTrue(HubCatalog(listOf(a)).artists.any { it.route == guest.route })
+        assertFalse(HubCatalog(listOf(a)).artists.any { it.route == guest.route })
     }
 
     @Test fun duplicateCaseVariantsNeverCreateExtraArtistOrDuplicateTrackMembership() {
@@ -43,11 +43,10 @@ class TitleGuestArtistTest {
         assertEquals(2, catalog.creditedArtists(track).size)
     }
 
-    @Test fun titleOnlyGuestWithoutAlbumArtistIsAnAppearance() {
+    @Test fun titleOnlyGuestWithoutAlbumArtistIsNotAnAppearance() {
         val a = song(1, "Song (feat. Guest)", album = "Release - Single")
         val catalog = HubCatalog(listOf(a))
-        assertEquals(listOf(R.string.artist_appears_on),
-            artistReleaseSections(catalog.albums, "Guest").map { it.first })
+        assertTrue(artistReleaseSections(catalog.albums, "Guest").isEmpty())
         assertEquals(listOf(R.string.artist_singles_ep),
             artistReleaseSections(catalog.albums, "Primary").map { it.first })
     }

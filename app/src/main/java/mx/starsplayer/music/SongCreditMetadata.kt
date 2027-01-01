@@ -27,7 +27,7 @@ internal data class SongCreditsData(val credits: List<SongCredit>, val releaseDa
 internal fun songCreditRole(key: String): SongCreditRole? = when (
     key.trim().uppercase(Locale.ROOT).replace(Regex("[ _-]+"), "")
 ) {
-    "ARTIST", "ARTISTS" -> SongCreditRole.Artist
+    "ARTIST" -> SongCreditRole.Artist
     "PERFORMER", "PERFORMERS", "MUSICIAN", "MUSICIANS", "INSTRUMENTALIST" -> SongCreditRole.Performer
     "VOCAL", "VOCALS", "VOCALIST", "VOCALISTS", "SINGER", "SINGERS", "LEADVOCALS", "\u6F14\u5531", "\u6B4C\u624B" -> SongCreditRole.Vocalist
     "BACKINGVOCALS", "HARMONY", "HARMONYVOCALS", "\u548C\u58F0" -> SongCreditRole.Harmony
@@ -53,7 +53,7 @@ private class CreditCollector(private val collectCatalog: Boolean = false) : Arr
     private var album: String? = null
     private var albumArtist: String? = null
     private val trackArtists = linkedSetOf<String>()
-    private val fallbackArtists = linkedSetOf<String>()
+    var catalogArtistReadComplete = false
 
     fun catalogTag(key: String, value: String) {
         if (!collectCatalog) return
@@ -63,28 +63,22 @@ private class CreditCollector(private val collectCatalog: Boolean = false) : Arr
             "ALBUM" -> if (album == null) album = text
             "ALBUMARTIST" -> if (albumArtist == null) albumArtist = text
             "ARTIST" -> trackArtists += text
-            "ARTISTS" -> fallbackArtists += text
         }
     }
 
     fun catalogTags(): CatalogTextTags = CatalogTextTags(
-        title, album, (trackArtists.ifEmpty { fallbackArtists }).takeIf { it.isNotEmpty() }?.joinToString("\u0000"),
+        title, album ?: if (catalogArtistReadComplete) "" else null,
+        trackArtists.takeIf { it.isNotEmpty() }?.joinToString("\u0000")
+            ?: if (catalogArtistReadComplete) "" else null,
         albumArtist,
     )
 
     val artistSortNames = mutableListOf<String>()
     val composerSortNames = mutableListOf<String>()
-    private val secondaryArtists = mutableListOf<SongCredit>()
-
-    fun addSecondaryArtists(value: String) {
-        secondaryArtists.addCredit(SongCreditRole.Artist, value)
-    }
-
-    // ARTISTS is a fallback spelling, not a second roster. Sort metadata is
-    // never a credit source; it can only unify an already explicit role with
-    // a confirmed canonical display name.
+    // Sort metadata can unify an existing non-artist credit with its canonical
+    // spelling; it cannot add or rename a primary ARTIST identity.
     fun creditNamesWithAliases(): List<SongCredit> {
-        val primary = if (none { it.role == SongCreditRole.Artist }) this + secondaryArtists else toList()
+        val primary = toList()
         fun alias(role: SongCreditRole, sortNames: List<String>): Pair<String, String>? {
             val names = primary.filter { it.role == role }.map { it.name }.distinctBy { it.lowercase(Locale.ROOT) }
             val aliases = sortNames.distinctBy { it.lowercase(Locale.ROOT) }
@@ -109,6 +103,7 @@ private class CreditCollector(private val collectCatalog: Boolean = false) : Arr
             sortParts[i] to parts[i]
         }
         return primary.map { credit ->
+            if (credit.role == SongCreditRole.Artist) return@map credit
             if (credit.role.group == SongCreditGroup.Performers && localizedAlias != null) {
                 val parts = candidateCreditParts(credit.name)
                 if (parts.size == sortParts.size && parts.indices.all { parts[it].equals(sortParts[it], true) })
@@ -129,7 +124,7 @@ private fun MutableList<SongCredit>.addTag(key: String, value: String) {
     val normalized = key.trim().uppercase(Locale.ROOT).replace(Regex("[ _-]+"), "")
     if (this is CreditCollector) catalogTag(normalized, value)
     if (this is CreditCollector) when (normalized) {
-        "ARTISTS" -> { addSecondaryArtists(value); return }
+        "ARTISTS" -> return
         "ARTISTSORT", "SORTARTIST", "ARTISTSORTORDER" -> { artistSortNames += creditNames(value); return }
         "COMPOSERSORT", "SORTCOMPOSER", "COMPOSERSORTORDER" -> { composerSortNames += creditNames(value); return }
     }
@@ -275,7 +270,7 @@ internal fun readEmbeddedCatalogTags(channel: SeekableByteChannel): CatalogTextT
 internal fun readEmbeddedAlbumEvidence(channel: SeekableByteChannel): CatalogAlbumEvidence {
     val collector = collectEmbeddedMetadata(channel, collectCatalog = true)
     val tags = collector.catalogTags()
-    return CatalogAlbumEvidence(tags.album, tags.albumArtist, collector.catalogReleaseId)
+    return CatalogAlbumEvidence(tags.album?.takeIf(String::isNotBlank), tags.albumArtist, collector.catalogReleaseId)
 }
 
 private fun collectEmbeddedMetadata(channel: SeekableByteChannel, collectCatalog: Boolean = false): CreditCollector {
@@ -284,14 +279,25 @@ private fun collectEmbeddedMetadata(channel: SeekableByteChannel, collectCatalog
     val header = input.read(0,minOf(12L,input.length).toInt()) ?: return out
     when {
         header.tagAt(0,3) == "ID3" -> {
-            readId3Credits(input,0,input.length,out)
-            // Some FLAC files carry legacy leading ID3 tags. The native Vorbis
-            // comments are still reachable without scanning the audio frames.
+            // A legacy ID3 prefix on FLAC is not a second artist roster.
+            // Prefer native Vorbis comments exclusively for catalog metadata;
+            // the obsolete prefix cannot manufacture additional artists/albums.
             val size = header.numAt(6,4,bits=7)
             if (size != null) {
                 val offset = 10L + size + if (header[5].toInt() and 0x10 != 0 && header[3].toInt() == 4) 10L else 0L
-                if (input.read(offset,4)?.tagAt(0,4) == "fLaC") readFlacCredits(input,out,offset)
+                if (input.read(offset,4)?.tagAt(0,4) == "fLaC") {
+                    if (!collectCatalog) {
+                        val legacy = CreditCollector(false)
+                        readId3Credits(input,0,input.length,legacy)
+                        // Retain independent non-artist personnel from the
+                        // prefix, without merging its artist roster or aliases.
+                        out.addAll(legacy.creditNamesWithAliases().filter { it.role != SongCreditRole.Artist })
+                    }
+                    readFlacCredits(input,out,offset)
+                    return out
+                }
             }
+            readId3Credits(input,0,input.length,out)
         }
         header.tagAt(0,4) == "fLaC" -> readFlacCredits(input,out)
         header.tagAt(0,4) == "OggS" -> readOggCredits(input,out)
@@ -311,13 +317,15 @@ private fun readVorbisCredits(data: ByteArray, offset: Int, out: MutableList<Son
     if (vendor > data.size-pos) return
     pos += vendor
     val count = next() ?: return
-    repeat(minOf(count,4096)) {
+    if (count > 4096) return
+    repeat(count) {
         val size = next() ?: return
         if (size > data.size-pos) return
         val text = String(data,pos,size,Charsets.UTF_8)
         if ('=' in text) out.addTag(text.substringBefore('='),text.substringAfter('='))
         pos += size
     }
+    if (out is CreditCollector) out.catalogArtistReadComplete = true
 }
 private fun readFlacCredits(input: CreditInput, out: MutableList<SongCredit>, offset: Long = 0L) {
     var pos = offset + 4L
@@ -327,11 +335,15 @@ private fun readFlacCredits(input: CreditInput, out: MutableList<SongCredit>, of
         pos += 4
         if (size > input.length-pos) return
         val flags = h[0].toInt() and 255
-        if (flags and 127 == 4 && size <= CreditTagLimit) {
-            input.read(pos,size)?.let { readVorbisCredits(it,0,out) }; return
+        if (flags and 127 == 4) {
+            if (size <= CreditTagLimit) input.read(pos,size)?.let { readVorbisCredits(it,0,out) }
+            return
         }
         pos += size
-        if (flags and 128 != 0) return
+        if (flags and 128 != 0) {
+            if (out is CreditCollector && flags and 127 != 4) out.catalogArtistReadComplete = true
+            return
+        }
     }
 }
 private fun readOggCredits(input: CreditInput, out: MutableList<SongCredit>) {
@@ -391,7 +403,10 @@ private fun readMp4Credits(input: CreditInput,start: Long,end: Long,depth: Int,o
     if (depth>8) return
     for (atom in input.atoms(start,end)) {
         when(atom.kind) {
-            "moov","udta","ilst" -> readMp4Credits(input,atom.payload,atom.end,depth+1,out)
+            "moov","udta","ilst" -> {
+                if (atom.kind == "ilst") markCompleteMp4ArtistContainer(input, atom, out)
+                readMp4Credits(input,atom.payload,atom.end,depth+1,out)
+            }
             "meta" -> {
                 val children = input.atoms(atom.payload+4,atom.end).toList()
                 val keys = children.firstOrNull { it.kind=="keys" }?.let { a ->
@@ -408,6 +423,7 @@ private fun readMp4Credits(input: CreditInput,start: Long,end: Long,depth: Int,o
                     }
                 }.orEmpty()
                 for(child in children.filter { it.kind=="ilst" }) {
+                    markCompleteMp4ArtistContainer(input, child, out)
                     readMp4Credits(input,child.payload,child.end,depth+1,out)
                     if(keys.isNotEmpty()) for(entry in input.atoms(child.payload,child.end)) {
                         val idx=entry.kind.fold(0) { acc,ch -> (acc shl 8) or ch.code }-1
@@ -462,9 +478,18 @@ private fun readMp4Credits(input: CreditInput,start: Long,end: Long,depth: Int,o
         }
     }
 }
+private fun markCompleteMp4ArtistContainer(input: CreditInput, atom: CreditAtom, out: MutableList<SongCredit>) {
+    if (out !is CreditCollector) return
+    val entries = input.atoms(atom.payload, atom.end).toList()
+    if (entries.lastOrNull()?.end == atom.end || atom.payload == atom.end) out.catalogArtistReadComplete = true
+}
 private fun readWaveCredits(input: CreditInput,out: MutableList<SongCredit>) {
     var pos=12L
     repeat(256) {
+        if (pos == input.length) {
+            if (out is CreditCollector) out.catalogArtistReadComplete = true
+            return
+        }
         val h=input.read(pos,8) ?: return
         val size=h.numAt(4,4,little=true) ?: return
         val start=pos+8
@@ -522,8 +547,12 @@ private fun readId3Credits(input: CreditInput,start: Long,end: Long,out: Mutable
     val version=h[3].toInt()
     val flags=h[5].toInt() and 255
     val size=h.numAt(6,4,bits=7)?.toInt() ?: return
-    if(version !in 2..4 || size !in 1..CreditTagLimit || size>end-start-10) return
+    if(version !in 2..4 || size !in 0..CreditTagLimit || size>end-start-10) return
     if(version==2 && flags and 64!=0) return
+    if (size == 0) {
+        if (out is CreditCollector) out.catalogArtistReadComplete = true
+        return
+    }
     val bytes=input.read(start+10,size) ?: return
     val tag=if(version<4 && flags and 128!=0) unsyncCredits(bytes) else bytes
     var pos=if(version>=3 && flags and 64!=0) {
@@ -533,8 +562,13 @@ private fun readId3Credits(input: CreditInput,start: Long,end: Long,out: Mutable
     } else 0
     val hs=if(version==2)6 else 10
     val ns=if(version==2)3 else 4
+    var artistFrameUnreadable = false
     while(pos<=tag.size-hs) {
         val name=tag.tagAt(pos,ns)
+        if (name.all { it == '\u0000' } && (pos until tag.size).all { tag[it] == 0.toByte() }) {
+            if (out is CreditCollector && !artistFrameUnreadable) out.catalogArtistReadComplete = true
+            return
+        }
         if(!name.all { it in 'A'..'Z' || it in '0'..'9' }) return
         val count=tag.numAt(pos+ns,if(version==2)3 else 4,bits=if(version==4)7 else 8) ?: return
         val payload=pos+hs
@@ -542,6 +576,8 @@ private fun readId3Credits(input: CreditInput,start: Long,end: Long,out: Mutable
         val next=payload+count.toInt()
         val format=if(version>=3)tag[pos+9].toInt() and 255 else 0
         val blocked=if(version==4)0x4d else 0xe0
+        val primaryArtistFrame = name in setOf("TPE1", "TP1", "TALB", "TAL")
+        if (primaryArtistFrame && format and blocked != 0) artistFrameUnreadable = true
         if(format and blocked==0) {
             val role=when(name) {
                 "TPE1","TP1"->SongCreditRole.Artist
@@ -561,6 +597,7 @@ private fun readId3Credits(input: CreditInput,start: Long,end: Long,out: Mutable
             if(role!=null || catalogKey!=null || name in setOf("TXXX","TXX","TIPL","IPLS","IPL","TMCL","TSOP","TSOC")) {
                 val segment=tag.copyOfRange(payload,next)
                 val decoded=decodeId3Credit(if(version==4 && (format and 2!=0 || flags and 128!=0))unsyncCredits(segment) else segment)
+                if (primaryArtistFrame && decoded == null) artistFrameUnreadable = true
                 if(decoded!=null) {
                     if (catalogKey!=null && out is CreditCollector) out.catalogTag(catalogKey, decoded)
                     if(role!=null) out.addCredit(role,decoded)
@@ -581,5 +618,8 @@ private fun readId3Credits(input: CreditInput,start: Long,end: Long,out: Mutable
             }
         }
         pos=next
+    }
+    if (pos <= tag.size && (pos until tag.size).all { tag[it] == 0.toByte() }) {
+        if (out is CreditCollector && !artistFrameUnreadable) out.catalogArtistReadComplete = true
     }
 }

@@ -3,6 +3,7 @@ package mx.starsplayer.music
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -157,14 +158,47 @@ class SongCreditMetadataTest {
         ), actual)
     }
 
-    @Test fun secondaryArtistFieldIsOnlyUsedWhenPrimaryArtistIsMissing() {
+    @Test fun secondaryArtistFieldIsNeverUsedEvenWhenPrimaryArtistIsMissing() {
         val table = freeform("ARTISTS", "First;Second") + atom("soar", data("Sort only"))
-        assertEquals(listOf(SongCredit("First", SongCreditRole.Artist),
-            SongCredit("Second", SongCreditRole.Artist)), read(atom("moov", atom("ilst", table))))
+        assertEquals(emptyList<SongCredit>(), read(atom("moov", atom("ilst", table))))
+        assertEquals("", readCatalog(atom("moov", atom("ilst", table))).artist)
         val primary = atom("\u00a9ART", data("First")) + atom("\u00a9ART", data("Second"))
         assertEquals(listOf(SongCredit("First", SongCreditRole.Artist),
             SongCredit("Second", SongCreditRole.Artist)),
             read(atom("moov", atom("ilst", primary + freeform("ARTISTS", "Other alias")))))
+    }
+
+    @Test fun completedVorbisCommentWithoutPrimaryArtistIsAuthoritativelyEmpty() {
+        val fields = listOf("TITLE=Song (feat. Guest)", "ARTISTS=Alternate artist", "SORT_ARTIST=Sort name", "ALBUMARTIST=Album artist", "PERFORMER=Other performer")
+        val comments = n(0, true) + n(fields.size, true) + fields.fold(ByteArray(0)) { acc, value ->
+            acc + n(value.toByteArray().size, true) + value.toByteArray()
+        }
+        val file = "fLaC".toByteArray() + byteArrayOf(0x84.toByte()) + n(comments.size).copyOfRange(1,4) + comments
+        assertEquals("", readCatalog(file).artist)
+        assertEquals("", readCatalog(file).album)
+        assertEquals("Album artist", readCatalog(file).albumArtist)
+        assertNull(readCatalog("unsupported data".toByteArray()).artist)
+        assertNull(readCatalog("unsupported data".toByteArray()).album)
+        assertNull(readCatalog(file.copyOf(file.size - 1)).artist)
+        assertNull(readCatalog(file.copyOf(file.size - 1)).album)
+    }
+
+    @Test fun flacWithLegacyId3PrefixUsesOnlyNativePrimaryArtistAndAlbum() {
+        fun frame(key: String, value: String): ByteArray {
+            val body = byteArrayOf(3) + value.toByteArray()
+            return key.toByteArray() + n(body.size) + byteArrayOf(0,0) + body
+        }
+        val obsolete = frame("TPE1", "Legacy Artist") + frame("TALB", "Legacy Album")
+        val prefix = "ID3".toByteArray() + byteArrayOf(3,0,0) + n(obsolete.size) + obsolete
+        val fields = listOf("TITLE=Song", "ARTIST=Native Artist")
+        val comments = n(0, true) + n(fields.size, true) + fields.fold(ByteArray(0)) { acc, value ->
+            acc + n(value.toByteArray().size, true) + value.toByteArray()
+        }
+        val file = prefix + "fLaC".toByteArray() + byteArrayOf(0x84.toByte()) + n(comments.size).copyOfRange(1,4) + comments
+        assertEquals("Native Artist", readCatalog(file).artist)
+        assertEquals("", readCatalog(file).album)
+        assertEquals(listOf(SongCredit("Native Artist", SongCreditRole.Artist)), read(file))
+        assertNull(songCreditRole("ARTISTS"))
     }
 
     @Test fun explicitSeparateRoleIsPreservedWithoutReintroducingIndexAliases() {

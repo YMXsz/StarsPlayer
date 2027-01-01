@@ -30,7 +30,7 @@ internal data class IndexedAudio(
 
 internal data class LyricFileStamp(val absolutePath: String, val modified: Long, val bytes: Long)
 
-internal fun lyricIndexLanguagePrefix(language: String): String = "ttml-v4:$language:"
+internal fun lyricIndexLanguagePrefix(language: String): String = "ttml-v5:$language:"
 
 internal fun lyricSourceFingerprint(
     audio: IndexedAudio?,

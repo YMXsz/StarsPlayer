@@ -45,4 +45,19 @@ internal fun japaneseRubyPlacement(base: String, reading: String): JapaneseRubyP
     return JapaneseRubyPlacement(reading.substring(prefix.length, readEnd),
         start, end, prefix.length, readEnd, reading.length, base.length)
 }
-
+// Keep the natural font proportions and the authored base centers. A short Ruby
+// leaves extra room for its wider neighbor: only the *sum* of the two half-widths
+// can collide. Reserve a pixel per side for the integer StaticLayout width.
+internal fun rubyFitScales(centers: List<Float>, naturalWidths: List<Float>, available: Float): List<Float> {
+    require(centers.size == naturalWidths.size)
+    val scales = naturalWidths.map { (available / it.coerceAtLeast(1f)).coerceAtMost(1f) }.toMutableList()
+    for (i in 1 until centers.size) {
+        val combinedWidth = naturalWidths[i - 1] + naturalWidths[i]
+        val space = 2f * (centers[i] - centers[i - 1])
+        if (combinedWidth <= space || combinedWidth <= 0f) continue
+        val fit = ((space - 2f).coerceAtLeast(1f) / combinedWidth).coerceAtMost(1f)
+        scales[i - 1] = minOf(scales[i - 1], fit)
+        scales[i] = minOf(scales[i], fit)
+    }
+    return scales
+}

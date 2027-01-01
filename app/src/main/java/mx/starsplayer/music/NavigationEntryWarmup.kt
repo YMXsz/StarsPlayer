@@ -43,7 +43,7 @@ internal fun detailWarmupAlbums(
 internal data class PlaylistWarmTarget(val albumIds: List<Long>, val cover: Uri?)
 internal data class ListEntryWarmTarget(val uri: Uri, val pixels: Int)
 internal data class DetailOriginalWarmTarget(val songId: Long, val pixels: Int)
-internal data class GridOriginalWarmTarget(val songId: Long, val dateAdded: Long, val pixels: Int)
+internal data class GridOriginalWarmTarget(val songId: Long, val dateAdded: Long, val pixels: Int, val stamp: String = "")
 
 private class WarmedNavigationEntries {
     val albumTags = HashSet<String>()
@@ -96,7 +96,7 @@ internal fun WarmNavigationEntries(
                 for (target in gridOriginals.take(2)) {
                     if (!latestEligible.value()) return@collectLatest
                     if (target !in completed.gridOriginals) {
-                        prepareGridEntryArtwork(context, target.songId, target.dateAdded, target.pixels)
+                        prepareGridEntryArtwork(context, target.songId, target.dateAdded, target.pixels, target.stamp)
                         completed.gridOriginals.add(target)
                         delay(100)
                     }
@@ -108,7 +108,7 @@ internal fun WarmNavigationEntries(
                     if (index < DetailArtworkWarmLimit && album.cover.albumId > 0 &&
                         album.cover.albumId !in completed.albumArt) {
                         prepareAlbumSurfaceColor(context, album.cover, revision)
-                        prepareAlbumDetailArtwork(context, album.cover.albumId)
+                        prepareAlbumDetailArtwork(context, album.cover)
                         completed.albumArt.add(album.cover.albumId)
                         delay(100)
                     }

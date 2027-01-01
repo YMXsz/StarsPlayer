@@ -359,7 +359,7 @@ private fun PinnedSongTile(
         },
     )
     Column(modifier.width(size).then(press), horizontalAlignment = Alignment.CenterHorizontally) {
-        SongThumbnail(song.albumId, frame, corner = 7.dp, gridSong = song)
+        SongThumbnail(song, frame, corner = 7.dp, gridSong = song)
         PinLabel(song.title)
     }
     val context = preview

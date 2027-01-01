@@ -681,7 +681,7 @@ class MainActivity : ComponentActivity() {
                     val currentPhoneLandscapeState = rememberUpdatedState(phoneLandscape)
                     val collapsedControlSize = 44.dp
                     val bottomControlsContainerHeight = if (tabletNavigation) 64.dp else if (phoneLandscape) HorizontalNavigationBarSurfaceHeight else 64.dp
-                    val bottomControlsBottomPadding = if (tabletNavigation) { if (tabletPlayerWindow) 0.dp else 10.dp } else if (phoneLandscape) 8.dp else 0.dp
+                    val baseBottomControlsBottomPadding = if (tabletNavigation) { if (tabletPlayerWindow) 0.dp else 10.dp } else if (phoneLandscape) 8.dp else 0.dp
                     val expandedPlayerOffset = if (tabletNavigation) 0.dp else if (tabletContent) (-66).dp else if (phoneLandscape) (-54).dp else (-56).dp
                     // The trailing-item scaffold keeps the standard tab center while the
                     // horizontal rail paints at its shorter intrinsic height.
@@ -2060,12 +2060,12 @@ class MainActivity : ComponentActivity() {
                         visibleLibraryAlbums, libraryAlbumGrid) {
                         if (selectedTab == "library") {
                             val songs = visibleLibrarySections.asSequence().flatMap { it.songs.asSequence() }.take(12)
-                                .mapNotNull { albumArtworkUri(it.albumId) }.distinct()
+                                .mapNotNull(::songArtworkUri).distinct()
                                 .map { ListEntryWarmTarget(it, SharedListThumbnailSize) }.toList()
                             // Preserve provider previews, but warm from an idle root instead
                             // of racing the first actual grid draw after the Albums tap.
                             val albums = if (libraryAlbumGrid) visibleLibraryAlbums.asSequence().take(4)
-                                .mapNotNull { albumArtworkUri(it.cover.albumId) }.distinct()
+                                .mapNotNull { songArtworkUri(it.cover) }.distinct()
                                 .map { ListEntryWarmTarget(it, LibraryGridArtworkSize) }.toList()
                             else emptyList()
                             (songs + albums).distinct()
@@ -2074,7 +2074,7 @@ class MainActivity : ComponentActivity() {
                             // precisely the two banners that can appear in the initial viewport.
                             discovery.latest.take(2).flatMap { entry ->
                                 listOfNotNull(
-                                    entry.tracks.firstOrNull()?.albumId?.let(::albumArtworkUri)?.let { ListEntryWarmTarget(it, BrowseEntryArtworkSize) },
+                                    entry.tracks.firstOrNull()?.let(::songArtworkUri)?.let { ListEntryWarmTarget(it, BrowseEntryArtworkSize) },
                                     entry.artistRoute?.let(artistCoverSource)?.let { ListEntryWarmTarget(it, 704) },
                                 )
                             }.distinct()
@@ -2442,8 +2442,9 @@ class MainActivity : ComponentActivity() {
                                             isCompilationAlbumArtist(indexedAlbumArtist)
                                         val compilationRequest = CatalogCompilationRequest(id,
                                             fileStamp.providerModified, fileStamp.providerSize, fileStamp.generation)
+                                        val indexedArtist = cursor.getString(artistCol).orEmpty()
                                         val indexed = DeviceSong(
-                                            id, knownMusicMetadata(indexedTitle).orEmpty(), splitArtists(cursor.getString(artistCol).orEmpty()),
+                                            id, knownMusicMetadata(indexedTitle).orEmpty(), splitArtists(indexedArtist),
                                             cursor.getLong(durationCol), cursor.getLong(albumIdCol), knownMusicMetadata(indexedAlbum).orEmpty(),
                                             cursor.getLong(dateAddedCol),
                                             genre = if (genreCol >= 0) cursor.getString(genreCol).orEmpty() else "",
@@ -2452,8 +2453,12 @@ class MainActivity : ComponentActivity() {
                                             composer = if (composerCol >= 0) cursor.getString(composerCol).orEmpty() else "",
                                             isCompilation = compilation,
                                             albumTrack = if (albumTrackCol >= 0) cursor.getInt(albumTrackCol) else 0,
+                                            artworkStamp = listOf(fileStamp.providerModified, fileStamp.providerSize,
+                                                fileStamp.generation, fileStamp.fileModified, fileStamp.fileSize).joinToString("_"),
                                         )
-                                        val indexedRow = PendingCatalogMetadata(indexed, filename, fileStamp, checkTitle, checkAlbum)
+                                        val indexedRow = PendingCatalogMetadata(indexed, filename, fileStamp, checkTitle,
+                                            checkAlbum || isPossibleFolderAlbum(indexedAlbum, fileStamp.path),
+                                            corruptedArtist = hasCorruptedArtistMetadata(indexedArtist))
                                         val cached = tagCache.cached(indexedRow)
                                         val tags = cached ?: if (indexedRow.needsImmediateRead) tagCache.read(indexedRow) else null
                                         val resolved = indexedRow.display(tags, metadataLabels)
@@ -2614,6 +2619,7 @@ class MainActivity : ComponentActivity() {
                             lerp(expandedPlayerOffset, collapsedPlayerOffset, miniVerticalProgress.value.coerceIn(0f, 1f))
                         }
                     }
+                    val bottomControlsBottomPadding = baseBottomControlsBottomPadding
                     val bottomChromeCenterInset = navBarInset + bottomControlsBottomPadding + bottomControlsContainerHeight / 2
                     val latestChromeCenterInset = rememberUpdatedState(bottomChromeCenterInset)
                     val contentBottomInsetState = remember(listBottomProgress, expandedPlayerOffset, collapsedPlayerOffset, bottomControlsContainerHeight, tabletContent) {
@@ -2692,7 +2698,7 @@ class MainActivity : ComponentActivity() {
                     val gridOriginals = if (selectedTab == "library" && libraryAlbumGrid && warmGridPixels in 1..1024)
                         visibleLibraryAlbums.take(2).map { it.cover }
                             .filter { localCoverIndex.forAlbum(it)?.image == null }
-                            .map { GridOriginalWarmTarget(it.id, it.dateAdded, warmGridPixels) }
+                            .map { GridOriginalWarmTarget(it.id, it.dateAdded, warmGridPixels, it.artworkStamp) }
                     else emptyList()
                     WarmNavigationEntries(uiLifecycle, mediaSnapshotRevision, warmAlbums, warmArtists, warmPlaylists,
                         warmListImages, detailOriginal, gridOriginals) {
@@ -4490,7 +4496,7 @@ class MainActivity : ComponentActivity() {
                                 sampleRegion = { Modifier.align(Alignment.BottomCenter)
                                     .then(if (tabletNavigation) Modifier.padding(start = tabletSidebarWidth * tabletSidebarMotion.contentInsetProgress) else Modifier)
                                     .fillMaxWidth(if (phoneLandscape) .67f else .78f)
-                                    .then(if (tabletContent) Modifier.padding(bottom = navBarInset) else Modifier.windowInsetsPadding(stableNavBars)).height(
+                                    .then(if (tabletContent) Modifier.padding(bottom = navBarInset + bottomControlsBottomPadding) else Modifier.windowInsetsPadding(stableNavBars)).height(
                                         if (tabletNavigation || compactTarget) 48.dp else if (tabletContent) 128.dp else if (phoneLandscape) 103.dp else 108.dp,
                                     ) },
                             ) {
@@ -4504,7 +4510,7 @@ class MainActivity : ComponentActivity() {
                                     LibraryActionNotice(
                                         notice = libraryNotice,
                                         modifier = Modifier.align(Alignment.BottomCenter).starsAppTransientLayer()
-                                            .then(if (tabletContent) Modifier.padding(bottom = navBarInset) else Modifier.windowInsetsPadding(stableNavBars)).padding(bottom = if (tabletNavigation) 62.dp else if (phoneLandscape) 102.dp else 131.dp),
+                                            .then(if (tabletContent) Modifier.padding(bottom = navBarInset) else Modifier.windowInsetsPadding(stableNavBars)).padding(bottom = if (tabletNavigation) 62.dp + bottomControlsBottomPadding else if (phoneLandscape) 102.dp else 131.dp),
                                     )
                                     val playerBackdrop = rememberLayerBackdrop()
                                 val contextualSongAnchor = rememberGlasmioMenuAnchorState()
@@ -4623,7 +4629,7 @@ class MainActivity : ComponentActivity() {
                                     fun currentHeight() = lerp(miniHeight, fullHeight, sheetProgress())
                                     fun topProgress() = if (isPlayerClosing) closingStartProgress * playerClosingTop.value else sheetProgress()
                                     fun currentTop() = lerp(miniTop(), dragOffset(), topProgress()) + rebound()
-                                    val artworkUri = currentSong?.let { ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), it.albumId) }
+                                    val artworkUri = currentSong?.let(::songArtworkUri)
                                     val sidecarCover = localCoverIndex.forSong(currentSong)
                                     val playerArtwork by rememberPlayerArtwork(context, sidecarCover?.image?.uri ?: artworkUri,
                                         fallbackUri = artworkUri)
@@ -4964,6 +4970,7 @@ class MainActivity : ComponentActivity() {
                                         // The mini glass uses the shared live page, not this inner
                                         // source. Switch the latter on before the player starts opening.
                                         Box(Modifier.fillMaxSize()
+
                                             .conditionalLayerBackdrop(playerBackdrop, captureEnabled =
                                                 playerBackdropCaptureNeeded(isPlayerExpanded, isPlayerClosing, sheetTransportReady, queueOpen, lyricsOpen, playerMenuOpen), reuseContent = true)
                                             .trackBackdropPosition(playerBackdrop)) {
@@ -5050,7 +5057,7 @@ class MainActivity : ComponentActivity() {
                                                 .then(if (tablet != null) Modifier.absoluteOffset {
                                                     IntOffset(tablet.sheetHandleCenterOffset.roundToPx(),
                                                         tablet.sheetHandleTop.roundToPx())
-                                                } else Modifier.absoluteOffset(x = tabletPortrait?.safeArea?.centerOffset ?: 0.dp, y = if (landscape != null) 10.dp else idleLayout?.handleTop ?: (statusBarInset + 10.dp)))
+                                                } else Modifier.absoluteOffset(x = tabletPortrait?.safeArea?.centerOffset ?: 0.dp, y = if (landscape != null) 10.dp else tabletPortrait?.sheetHandleTop ?: idleLayout?.handleTop ?: (statusBarInset + 10.dp)))
                                                 .width(54.dp).height(4.dp)
                                                 .graphicsLayer { alpha = playerBackgroundAlpha() }
                                                 .clip(RoundedCornerShape(50))
@@ -5280,7 +5287,8 @@ class MainActivity : ComponentActivity() {
                                         fun lyricPaneBottom(fold: Float = controlFold()): Dp = tablet?.lyricBottom ?: panelContentBottom(fold)
                                         val transportTop = tablet?.transportTop ?: tabletPortrait?.transportTop ?: landscape?.transportTop ?: idleLayout?.playCenter?.minus(32.dp) ?: (playerInfoTop + 134.dp)
                                         val volumeTop = tablet?.volumeTop ?: tabletPortrait?.volumeTop ?: landscape?.volumeTop ?: idleLayout?.volumeCenter?.minus(20.dp) ?: (playerInfoTop + 223.dp)
-                                        val extraControlsTop = tablet?.toolsTop ?: tabletPortrait?.toolsTop ?: landscape?.togglesTop ?: idleLayout?.bottomCenter?.minus(24.dp) ?: (playerInfoTop + 264.dp)
+                                        val extraControlsTop = tablet?.toolsTop ?: tabletPortrait?.toolsTop ?: landscape?.togglesTop ?: idleLayout?.bottomCenter?.minus(24.dp) ?:
+                                            portraitBottomToolsTop(fullHeight, navBarInset, 48.dp, volumeTop, 40.dp, playerInfoTop + 264.dp)
                                         // Controls can fold away and let text use a taller area.
                                         // Scroll indicators retain the visible tools' original top boundary.
                                         // The landscape queue draws its indicator outside the content fade.
@@ -6120,7 +6128,7 @@ private fun ScrollableState.scrollableRangePx(): Float {
 private val artistSeparators = Regex("、|,\\s+|\\s+&\\s*|;\\s+|/")
 
 internal fun splitArtists(metadata: String): List<String> =
-    metadata.split('\u0000').flatMap { it.split(artistSeparators) }.mapNotNull(::knownMusicMetadata)
+    cleanArtistNames(metadata.split('\u0000').flatMap { it.split(artistSeparators) })
 
 @Composable
 private fun DeviceSongRow(
@@ -6312,6 +6320,7 @@ internal data class DeviceSong(
     // provider route IDs still resolve to this exact same album.
     val albumRouteAliases: Set<Long> = emptySet(),
     val albumArtworkTrackId: Long = id,
+    val artworkStamp: String = "",
 ) {
     val indexedArtists: List<String> = indexedSongArtists(artists, title)
     val artist: String = when (artists.size) {

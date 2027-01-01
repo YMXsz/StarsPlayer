@@ -96,6 +96,24 @@ class LyricGlyphCacheTest {
         assertEquals(16 * 1024 * 1024, LyricGlyphInk.Cache.recommendedBytesFor(lowDensity))
     }
 
+    @Test
+    fun coverageInkIsUsedOnHardwareMasksRegardlessOfWindowColorMode() {
+        for (api in listOf(33, 34, 35, 36, 37)) {
+            assertTrue(LyricGlyphInk.Cache.shouldUseCoverageInk(api, hardware = true,
+                alphaMask = true, nonEmpty = true))
+        }
+    }
+
+    @Test
+    fun coverageInkKeepsSoftwareColorGlyphAndOldApiOnTheirOriginalPaths() {
+        for (api in listOf(31, 32)) {
+            assertEquals(false, LyricGlyphInk.Cache.shouldUseCoverageInk(api, true, true, true))
+        }
+        assertEquals(false, LyricGlyphInk.Cache.shouldUseCoverageInk(35, false, true, true))
+        assertEquals(false, LyricGlyphInk.Cache.shouldUseCoverageInk(35, true, false, true))
+        assertEquals(false, LyricGlyphInk.Cache.shouldUseCoverageInk(35, true, true, false))
+    }
+
     private fun fill(
         cache: LyricGlyphInk.Cache,
         glyphs: List<String>,

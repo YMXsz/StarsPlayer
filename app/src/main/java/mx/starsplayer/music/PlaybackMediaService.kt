@@ -111,12 +111,12 @@ internal class PlaybackMediaService : Service() {
         val current = playback.queue.current ?: return
         if (current != song) {
             artworkJob?.cancel()
-            val reuse = song?.albumId == current.albumId && artwork != null
+            val reuse = song?.let(::trackArtworkIdentity) == trackArtworkIdentity(current) && artwork != null
             song = current
             if (!reuse) artwork = null
             setMetadata(current)
-            if (!reuse && current.albumId > 0) {
-                val uri = ContentUris.withAppendedId(ALBUM_ART, current.albumId)
+            val uri = songArtworkUri(current)
+            if (!reuse && uri != null) {
                 artworkJob = scope.launch {
                     artwork = withContext(Dispatchers.IO) { loadArtwork(applicationContext, uri, 256) }
                     setMetadata(current)

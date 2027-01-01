@@ -26,14 +26,17 @@ class TabletPlayerLayoutTest {
             val g = TabletSongLayout(width, height, left, right, status, 24.dp)
             val expected = (left - right) / 2
             assertEquals(expected.value, g.sheetHandleCenterOffset.value, .001f)
-            assertEquals(status + 10.dp, g.sheetHandleTop)
+            assertEquals(status + 20.dp, g.sheetHandleTop)
             assertEquals(status, g.sheetHandleTouchTop)
+            assertEquals(((g.volumeTop + 20.dp + height - 24.dp) / 2).value, (g.toolsTop + TabletPlayerToolTouch / 2).value, .01f)
+            assertEquals(TabletPlayerOuterMargin, g.columnLeft(1f) - left)
+            assertEquals(TabletPlayerOuterMargin, width - right - g.toolLaneRight)
             // Changing song-column pose or full-bleed geometry cannot move sheet chrome.
             for (pose in listOf(0f, .25f, .5f, 1f)) {
                 g.columnLeft(pose)
                 g.editorialFrame(1f, staticManual = true).left(pose)
                 assertEquals(expected, g.sheetHandleCenterOffset)
-                assertEquals(status + 10.dp, g.sheetHandleTop)
+                assertEquals(status + 20.dp, g.sheetHandleTop)
             }
         }
     }
@@ -171,7 +174,7 @@ class TabletPlayerLayoutTest {
         }
         for ((width, height) in listOf(600.dp to 960.dp, 1032.dp to 1376.dp, 900.dp to 1200.dp)) {
             val metrics = TabletPortraitPlayerMetrics(width, height)
-            val lane = width * .81f
+            val lane = width - 200.dp
             val start = (lane - metrics.transportGroupWidth) / 2
             val prev = start + metrics.modeSlot + metrics.transportGap + metrics.skipSlot / 2
             val play = prev + metrics.skipSlot / 2 + metrics.transportGap + metrics.playSlot / 2
@@ -187,20 +190,21 @@ class TabletPlayerLayoutTest {
         }
     }
 
-    @Test fun horizontalTabletOuterForegroundMarginsMatchWithoutIncreasingColumnGap() {
+    @Test fun horizontalTabletOuterForegroundMarginsAndAdaptiveColumnGap() {
         for ((w, h) in listOf(1194.dp to 834.dp, 1376.dp to 1032.dp, 1024.dp to 600.dp)) {
             for ((safeLeft, safeRight) in listOf(0.dp to 0.dp, 61.dp to 0.dp, 0.dp to 84.dp)) {
                 val g = TabletSongLayout(w, h, safeLeft, safeRight, 24.dp, 24.dp)
                 val outputEdge = g.toolLeft + (48.dp - mediaOutputVisualWidth(OutputGlyph.Local, false)) / 2
                 val queueFaceEdge = g.toolRight - (48.dp - PlayerPanelShortcutFace) / 2
-                assertEquals(24.dp, g.columnLeft(1f) - safeLeft)
-                assertEquals(24.dp, outputEdge - safeLeft)
-                assertEquals(24.dp, w - safeRight - queueFaceEdge)
+                assertEquals(50.dp, g.columnLeft(1f) - safeLeft)
+                assertEquals(50.dp, outputEdge - safeLeft)
+                assertEquals(50.dp, w - safeRight - queueFaceEdge)
                 assertEquals((g.toolRight - TabletPlayerToolTouch / 2).value, (g.annotationLeft + PlayerLyricsAnnotationFace / 2).value, .001f)
                 assertEquals(g.coverTop, g.annotationTop)
-                assertEquals(20.dp, g.detailLeft - (g.columnLeft(1f) + g.songWidth))
+                assertEquals(maxOf(4.dp, (w - safeLeft - safeRight) * .06f - 50.dp).value,
+                    (g.detailLeft - (g.columnLeft(1f) + g.songWidth)).value, .001f)
                 assertEquals(17.dp, g.detailRightInset)
-                assertEquals(24.dp + 17.dp, w - safeRight - (g.detailLeft + g.detailWidth - g.detailInset))
+                assertEquals(50.dp + 17.dp, w - safeRight - (g.detailLeft + g.detailWidth - g.detailInset))
                 assertEquals((safeLeft + w - safeRight).value / 2,
                     (g.columnLeft(0f) + g.songWidth / 2).value, .001f)
             }
@@ -212,35 +216,37 @@ class TabletPlayerLayoutTest {
             val left = 61.333f.dp
             val g = TabletSongLayout(width, height, left, 0.dp, 44.dp, 27.dp)
             val available = width - left
-            assertEquals(24f, (g.columnLeft(1f) - left).value, .01f)
-            assertTrue(g.coverSize <= g.split - left - 40.dp)
-            assertEquals(18f, (g.coverTop - g.sheetHandleTop - 4.dp).value, .001f)
+            assertEquals(50f, (g.columnLeft(1f) - left).value, .01f)
+            assertTrue(g.coverSize <= g.songWidth)
+            assertTrue(g.coverTop - g.sheetHandleTop - 4.dp >= 18.dp)
             assertEquals(0f, (g.detailTop - g.coverTop).value, .001f)
             assertEquals(14.dp, TabletPlayerQueueHeaderLead)
-            assertEquals(8f, (g.toolsTop - g.volumeTop - 40.dp).value, .02f)
+            val reserved = height - 27.dp - 40.dp - (TabletPlayerToolTouch + PlayerPanelShortcutFace) / 2
+            assertEquals((8.dp + (g.coverTop - g.sheetHandleTop - 22.dp) * 2).value, (reserved - g.volumeTop - 40.dp).value, .02f)
+            assertEquals(((g.volumeTop + 20.dp + height - 27.dp) / 2).value, (g.toolsTop + TabletPlayerToolTouch / 2).value, .01f)
         }
         val tall = TabletSongLayout(1376.dp, 1032.dp, 61.333f.dp, 0.dp, 44.dp, 27.dp)
-        assertEquals((tall.split - 61.333f.dp - 40.dp).value, tall.songWidth.value, .01f)
+        assertEquals(tall.artworkLeft(1f), tall.columnLeft(1f))
     }
     @Test fun adaptiveListeningLaneTakesOnlyNeededWidthAndLeavesRemainderForDetail() {
         val short = TabletSongLayout(1194.dp, 834.dp, 53.333f.dp, 0.dp, 42.dp, 24.dp)
         val tall = TabletSongLayout(1376.dp, 1032.dp, 61.333f.dp, 0.dp, 42.dp, 24.dp)
         val wider = TabletSongLayout(1707.dp, 834.dp, 53.333f.dp, 0.dp, 42.dp, 24.dp)
-        assertEquals(short.coverSize, wider.coverSize)
-        assertEquals(short.songWidth, wider.songWidth)
-        assertEquals(short.split, wider.split)
+        assertTrue(wider.coverSize >= short.coverSize)
+        assertTrue(wider.songWidth >= short.songWidth)
+        assertTrue(wider.coverSize <= 480.dp)
         assertTrue(wider.detailWidth > short.detailWidth)
         assertTrue(tall.coverSize > short.coverSize)
-        assertTrue(short.coverSize >= 450.dp)
+        assertTrue(short.coverSize >= 420.dp)
         assertEquals(52.dp, short.transportHeight)
         assertEquals(64.dp, tall.transportHeight)
-        assertEquals(48.dp, short.seekTop - short.titleTop)
-        assertEquals(42.dp, short.transportTop - short.seekTop)
-        assertEquals((1376.dp - 61.333f.dp).value * .44f, tall.coverSize.value, .01f)
+        assertEquals(48f, (short.seekTop - short.titleTop - (short.transportTop - short.seekTop - 42.dp)).value, .01f)
+        assertTrue(short.transportTop - short.seekTop >= 42.dp)
+        assertEquals(((1376.dp - 61.333f.dp) * .43f - 50.dp).value, tall.coverSize.value, .01f)
         assertTrue(tall.detailWidth > short.detailWidth)
         for ((g, left) in listOf(short to 53.333f.dp, wider to 53.333f.dp, tall to 61.333f.dp)) {
-            assertEquals(24f, (g.artworkLeft(1f) - left).value, .01f)
-            assertEquals((g.songWidth + 40.dp).value, (g.split - left).value, .01f)
+            assertEquals(50f, (g.artworkLeft(1f) - left).value, .01f)
+            assertTrue(g.split - left >= g.songWidth + 50.dp)
             assertEquals(g.columnLeft(1f), g.artworkLeft(1f))
             assertTrue(g.detailWidth >= 320.dp)
             assertTrue(g.editorialFrame(.75f).splitLeft + g.editorialFrame(.75f).width <= g.detailLeft)
@@ -251,6 +257,37 @@ class TabletPlayerLayoutTest {
         assertTrue(compact.artworkLeft(1f) >= compact.columnLeft(1f))
         assertTrue(compact.detailLeft > compact.columnLeft(1f) + compact.songWidth)
     }
+    @Test fun centerGutterNarrowsWholeSongColumnAndCapsControlSpacing() {
+        for ((width, height) in listOf(1376.dp to 1032.dp, 1200.dp to 900.dp, 1024.dp to 768.dp)) {
+            val g = TabletSongLayout(width, height, 0.dp, 0.dp, 24.dp, 0.dp)
+            val visibleEnd = g.columnLeft(1f) + g.songWidth
+            val visibleDetailStart = g.detailLeft + g.detailInset
+            assertEquals(g.coverSize, g.songWidth)
+            assertEquals(g.columnLeft(1f), g.artworkLeft(1f))
+            assertTrue(width / 2 - visibleEnd >= width * .07f - .01.dp)
+            assertTrue(visibleDetailStart <= width / 2 + .01.dp)
+            assertEquals(maxOf(54.dp, width * .06f).value, (visibleDetailStart - visibleEnd).value, .01f)
+            assertTrue(g.titleTop - (g.coverTop + g.coverSize) >= 12.dp)
+            assertTrue(g.seekTop - g.titleTop <= 68.dp)
+            assertTrue(g.transportTop - g.seekTop <= 66.dp)
+            assertTrue(g.volumeTop - g.transportTop - g.transportHeight <= 16.dp)
+            assertTrue(g.volumeTop + 40.dp <= g.toolsTop)
+            val reserved = height - 40.dp - (TabletPlayerToolTouch + PlayerPanelShortcutFace) / 2
+            assertEquals((8.dp + (g.coverTop - g.sheetHandleTop - 22.dp) * 2).value, (reserved - g.volumeTop - 40.dp).value, .02f)
+            assertEquals(((g.volumeTop + 20.dp + height) / 2).value, (g.toolsTop + TabletPlayerToolTouch / 2).value, .01f)
+        }
+    }
+
+    @Test fun sixPercentDetailGutterKeepsTheEstablishedListeningLane() {
+        val width = 1376.dp
+        val g = TabletSongLayout(width, 1032.dp, 0.dp, 0.dp, 24.dp, 20.dp)
+        assertEquals((width * .43f - 50.dp).value, g.songWidth.value, .01f)
+        assertEquals(g.songWidth, g.coverSize)
+        assertEquals((width * .06f).value,
+            (g.detailLeft + g.detailInset - g.columnLeft(1f) - g.songWidth).value, .01f)
+        assertEquals((width * .49f).value, (g.detailLeft + g.detailInset).value, .01f)
+    }
+
     @Test fun squareManualArtworkFillsListeningPaneWithoutChangingControls() {
         val w = 1707.dp
         val g = TabletSongLayout(w, 960.dp, 0.dp, 0.dp, 24.dp, 24.dp)
@@ -291,14 +328,54 @@ class TabletPlayerLayoutTest {
         }
     }
 
+    @Test fun portraitFooterPreservesReferencePhoneAndUsesResponsiveVolumeBaseline() {
+        // Physical 1260x2800 at 560dpi, measured 18dp gesture inset,
+        // volume-track centre 693dp and shortcut centre 738dp.
+        val reference = portraitBottomToolsTop(800.dp, 18.dp, 48.dp, 673.dp, 40.dp, 714.dp)
+        assertEquals(714.dp, reference)
+        for ((height, nav, volumeTop) in listOf(Triple(880.dp, 24.dp, 660.dp),
+            Triple(1000.dp, 32.dp, 710.dp), Triple(940.dp, 0.dp, 690.dp))) {
+            val originalTop = volumeTop + 41.dp
+            val footerTop = portraitBottomToolsTop(height, nav, 48.dp, volumeTop, 40.dp, originalTop)
+            assertEquals(((volumeTop + 20.dp + height - nav) / 2).value,
+                (footerTop + 24.dp).value, .001f)
+            assertTrue(footerTop >= volumeTop + 40.dp)
+            assertTrue(footerTop + 48.dp <= height - nav)
+        }
+    }
+
+    @Test fun portraitTabletChangesOnlyFooterAndKeepsOriginalVolumeAndTransportAnchors() {
+        for ((width, height) in listOf(768.dp to 1024.dp, 1032.dp to 1376.dp, 1200.dp to 1920.dp)) {
+            val status = 24.dp
+            val nav = 27.dp
+            val g = TabletPortraitLayout(width, height, status, nav)
+            val band = height - status - nav
+            val m = g.metrics
+            val originalFooterTop = height - nav - maxOf(m.toolTouch, (band * .045f).coerceIn(48.dp, 76.dp))
+            val originalVolumeTop = originalFooterTop - maxOf(m.volumeTouch + 6.dp, (band * .055f).coerceIn(46.dp, 104.dp))
+            val reserved = height - nav - 40.dp - (m.toolTouch + m.toolFace) / 2
+            val expectedVolumeTop = minOf(originalVolumeTop, reserved - m.volumeTouch - 1.dp)
+            val originalTransportTop = expectedVolumeTop - maxOf(m.transportHeight + 6.dp, (band * .082f).coerceIn(70.dp, 140.dp))
+            val originalSeekTop = originalTransportTop - maxOf(m.seekTouch + m.progressLabelHeight + 24.dp, (band * .077f).coerceIn(60.dp, 132.dp))
+            assertEquals(expectedVolumeTop, g.volumeTop)
+            assertEquals(originalTransportTop, g.transportTop)
+            assertEquals(originalSeekTop, g.seekTop)
+            val desiredCenter = (expectedVolumeTop + m.volumeTouch / 2 + height - nav) / 2
+            val boundedTop = desiredCenter - m.toolTouch / 2
+            assertEquals(boundedTop.value, g.toolsTop.value, .001f)
+            assertEquals(status + 20.dp, g.sheetHandleTop)
+            assertTrue(g.volumeTop + m.volumeTouch <= g.toolsTop)
+        }
+    }
+
     @Test fun portraitTabletKeepsASafeCenteredContentLaneAndBottomTools() {
         // The user's actual 1440x2560/240dpi setup corresponds to 960x1707dp.
         for ((width, height) in listOf(600.dp to 600.dp, 768.dp to 1024.dp,
             960.dp to 1707.dp, 1000.dp to 1600.dp, 1200.dp to 1920.dp)) {
             val g = TabletPortraitLayout(width, height, 24.dp, 42.dp)
-            assertEquals(width.value * .81f, g.laneWidth.value, .01f)
+            assertEquals(width.value - 200f, g.laneWidth.value, .01f)
             assertTrue(g.coverSize <= g.laneWidth)
-            assertTrue(g.coverTop >= 64.dp)
+            assertEquals((g.coverTop - g.sheetHandleTop - 4.dp).value, (g.titleTop - g.coverTop - g.coverSize).value, .01f)
             assertTrue(g.coverTop + g.coverSize + 12.dp <= g.titleTop)
             assertTrue(g.titleTop + 44.dp < g.seekTop)
             assertTrue(g.seekTop + 40.dp < g.transportTop)
@@ -419,7 +496,7 @@ class TabletPlayerLayoutTest {
             val laneRight = laneLeft + portrait.laneWidth
             assertTrue(laneLeft >= left)
             assertTrue(laneRight <= 1032.dp - right)
-            assertTrue(portrait.coverTop >= 90.dp)
+            assertEquals((portrait.coverTop - portrait.sheetHandleTop - 4.dp).value, (portrait.titleTop - portrait.coverTop - portrait.coverSize).value, .01f)
             assertTrue(portrait.toolsTop + portrait.metrics.toolTouch <= 1376.dp - 27.dp)
         }
     }

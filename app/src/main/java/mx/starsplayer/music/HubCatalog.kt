@@ -107,7 +107,7 @@ internal class HubCatalog(val songs: List<DeviceSong>) {
         val name = artistNames[key] ?: tracks.first().indexedArtists.first { it.lowercase(Locale.ROOT) == key }
         HubGroup("hubArtist:$key", name, "", cover, tracks)
     }.sortedBy { it.title.lowercase(Locale.ROOT) }
-    val albums = songs.groupBy(DeviceSong::hubAlbumRoute)
+    val albums = songs.filterNot(DeviceSong::albumTitleMissing).groupBy(DeviceSong::hubAlbumRoute)
         .map { (route, tracks) ->
             val first = tracks.first()
             val cover = tracks.firstOrNull { it.id == first.albumArtworkTrackId } ?: first

@@ -48,12 +48,16 @@ internal suspend fun prepareLargeAlbumArtwork(context: Context, songId: Long, vi
 /** Shared native-size decode path, deliberately independent of the 600px system JPEG. */
 internal fun decodeEmbeddedArtwork(context: Context, songId: Long, target: Int): Bitmap? {
     val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, songId)
-    val bytes = runCatching {
+    val flac = runCatching {
+        context.contentResolver.openInputStream(uri)?.buffered()?.use(::readFlacArtwork)
+    }.getOrNull()
+    val bytes = if (flac != null) flac.picture else runCatching {
         MediaMetadataRetriever().use { retriever ->
             retriever.setDataSource(context, uri)
             retriever.embeddedPicture
         }
-    }.getOrNull() ?: return null
+    }.getOrNull()
+    bytes ?: return null
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
@@ -101,7 +105,6 @@ internal fun rememberLargeAlbumArtwork(
     }
 }
 
-/** The original may legitimately be tiny; do not replace a sharper fallback. */
+/** Correct source identity always beats a larger provider thumbnail. */
 internal fun preferLargeArtwork(original: Bitmap?, fallback: Bitmap?): Bitmap? =
-    if (original != null && (fallback == null ||
-            minOf(original.width, original.height) >= minOf(fallback.width, fallback.height))) original else fallback
+    original ?: fallback

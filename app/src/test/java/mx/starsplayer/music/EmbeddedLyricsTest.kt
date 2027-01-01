@@ -42,6 +42,59 @@ class EmbeddedLyricsTest {
         assertEquals("hello", read(head + byteArrayOf(payload.size.toByte()) + payload))
     }
 
+    private val syntheticTtml = "<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><p begin=\"1s\" end=\"2s\">Sample</p></body></tt>"
+    private val syntheticLrc = "[00:01.00]Ordinary sample"
+
+    @Test fun flacAndOpusKeepTtmlAndOrdinaryLyricsIndependent() {
+        val comment = comments("LYRICS=$syntheticLrc", "ttmllyrics=$syntheticTtml")
+        val metadata = byteArrayOf(0x84.toByte()) + number(comment.size).copyOfRange(1, 4) + comment
+        val flac = "fLaC".toByteArray() + metadata
+        assertEquals(syntheticTtml, readTtml(flac))
+        assertEquals(syntheticLrc, read(flac))
+        val opusPacket = "OpusTags".toByteArray() + comment
+        val head = ByteArray(27).apply { "OggS".toByteArray().copyInto(this); this[26] = 1 }
+        val opus = head + byteArrayOf(opusPacket.size.toByte()) + opusPacket
+        assertEquals(syntheticTtml, readTtml(opus))
+        assertEquals(syntheticLrc, read(opus))
+        val plainOnly = comments("LYRICS=$syntheticLrc")
+        assertNull(readTtml("fLaC".toByteArray() + byteArrayOf(0x84.toByte()) + number(plainOnly.size).copyOfRange(1, 4) + plainOnly))
+    }
+
+    private fun id3Custom(key: String, value: String): ByteArray {
+        val payload = byteArrayOf(3) + "$key\u0000$value".toByteArray()
+        return "TXXX".toByteArray() + number(payload.size) + byteArrayOf(0, 0) + payload
+    }
+
+    private fun id3Tag(vararg frames: ByteArray): ByteArray {
+        val payload = frames.fold(ByteArray(0)) { bytes, frame -> bytes + frame }
+        val syncSafeSize = ByteArray(4) { i -> ((payload.size ushr ((3-i)*7)) and 0x7f).toByte() }
+        return "ID3".toByteArray() + byteArrayOf(3, 0, 0) + syncSafeSize + payload
+    }
+
+    @Test fun id3NamedFieldsAndWaveId3StayDistinct() {
+        val tag = id3Tag(id3Custom("LYRICS", syntheticLrc), id3Custom("TTMLLYRICS", syntheticTtml))
+        assertEquals(syntheticTtml, readTtml(tag))
+        assertEquals(syntheticLrc, read(tag))
+        val chunk = "id3 ".toByteArray() + number(tag.size, true) + tag + ByteArray(tag.size and 1)
+        val riff = "RIFF".toByteArray() + number(4 + chunk.size, true) + "WAVE".toByteArray() + chunk
+        assertEquals(syntheticTtml, readTtml(riff))
+        assertEquals(syntheticLrc, read(riff))
+        assertNull(readTtml(id3Tag(id3Custom("DESCRIPTION", syntheticTtml), id3Custom("LYRICS", syntheticLrc))))
+    }
+
+    @Test fun mp4FreeformTtmlSupportsFullDocumentAndDoesNotReplaceOrdinaryLyrics() {
+        fun freeform(name: String, value: String) = atom("----",
+            atom("mean", number(0) + "com.apple.iTunes".toByteArray()) +
+                atom("name", number(0) + name.toByteArray()) + atom("data", number(1) + number(0) + value.toByteArray()))
+        val fullTtml = syntheticTtml.replace("Sample", "s".repeat(4000))
+        val ordinary = atom("\u00a9lyr", atom("data", number(1) + number(0) + syntheticLrc.toByteArray()))
+        val table = atom("moov", atom("ilst", ordinary + freeform("TTMLLYRICS", fullTtml)))
+        assertEquals(fullTtml, readTtml(table))
+        assertEquals(syntheticLrc, read(table))
+        assertEquals(syntheticLrc, read(atom("moov", atom("ilst", freeform("LYRICS", syntheticLrc)))))
+        assertNull(readTtml(atom("moov", atom("ilst", freeform("LYRICS", fullTtml)))))
+    }
+
     @Test fun readsOnlyRealCopyrightFieldsFromFlacAndMp3() {
         val raw = "\u2117 2019 label"
         val comment = comments("LYRICS=not a copyright", "COPYRIGHT=$raw")
@@ -126,6 +179,12 @@ class EmbeddedLyricsTest {
         val file = tmp.newFile()
         file.writeBytes(bytes)
         return Files.newByteChannel(file.toPath()).use { if (copyright) readEmbeddedCopyright(it) else readEmbeddedLyrics(it) }
+    }
+
+    private fun readTtml(bytes: ByteArray): String? {
+        val file = tmp.newFile()
+        file.writeBytes(bytes)
+        return Files.newByteChannel(file.toPath()).use(::readEmbeddedTtmlLyrics)
     }
 
     private fun number(n: Int, little: Boolean = false): ByteArray =

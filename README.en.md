@@ -8,7 +8,7 @@
 
 An Apple Music-inspired Android music player focused on visual experience, word-by-word lyric animations, and music library management.
 
-`Android 12+` · `Kotlin` · `Jetpack Compose` · `0.1.0-beta.1`
+`Android 12+` · `Kotlin` · `Jetpack Compose` · `0.1.1-beta`
 
 [简体中文](README.md) · [Features](#features) · [Build](#build)
 

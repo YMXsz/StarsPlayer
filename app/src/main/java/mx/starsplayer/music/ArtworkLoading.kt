@@ -126,8 +126,14 @@ internal fun rememberListArtwork(
     allowSmallerPreview: Boolean = true,
     fadeMissing: Boolean = false,
 ): ListArtworkLoad {
-    val replacementUri = if (uri?.authority == "media" && uri.pathSegments.contains("albumart"))
-        uri.lastPathSegment?.toLongOrNull()?.let { LocalCoverIndexState.current.album[it]?.image?.uri } else null
+    val covers = LocalCoverIndexState.current
+    val replacementUri = when {
+        uri?.authority == TrackArtworkAuthority -> uri.trackArtworkId()?.let { covers.track[it]?.image?.uri }
+            ?: uri.trackArtworkFallbackAlbumId()?.let { covers.album[it]?.image?.uri }
+        uri?.authority == "media" && uri.pathSegments.contains("albumart") ->
+            uri.lastPathSegment?.toLongOrNull()?.let { covers.album[it]?.image?.uri }
+        else -> null
+    }
     val original = rememberArtworkLoad(context, uri, listArtworkDecodeSize(requestedSize), allowSmallerPreview, fitListTarget = true)
     val load = if (replacementUri == null) original else {
         val replacement = rememberArtworkLoad(context, replacementUri, listArtworkDecodeSize(requestedSize), allowSmallerPreview, fitListTarget = true)
@@ -212,8 +218,8 @@ private fun resolveArtworkLoad(
 
 /** Decode the exact detail size and request asynchronous RenderThread upload
  * before likely navigation, without retaining a second bitmap. */
-internal suspend fun prepareAlbumDetailArtwork(context: Context, albumId: Long) {
-    val uri = albumArtworkUri(albumId) ?: return
+internal suspend fun prepareAlbumDetailArtwork(context: Context, song: DeviceSong) {
+    val uri = songArtworkUri(song) ?: return
     withContext(artworkIo) {
         (readyArtwork(uri, 768) ?: loadArtwork(context.applicationContext, uri, 768))?.prepareToDraw()
     }
@@ -223,7 +229,7 @@ internal suspend fun prepareAlbumDetailArtwork(context: Context, albumId: Long) 
 internal fun WarmLibraryArtwork(groups: List<HubGroup>, enabled: Boolean, limit: Int = 8) {
     val context = LocalContext.current.applicationContext
     val uris = remember(groups, limit) {
-        groups.asSequence().mapNotNull { albumArtworkUri(it.cover.albumId) }.distinct().take(limit).toList()
+        groups.asSequence().mapNotNull { songArtworkUri(it.cover) }.distinct().take(limit).toList()
     }
     LaunchedEffect(context, enabled, uris) {
         if (!enabled || uris.isEmpty()) return@LaunchedEffect
@@ -302,6 +308,21 @@ internal fun loadArtwork(context: Context, uri: Uri, requestedSize: Int, fitList
         }
         val priorMiss = missingArt.get(uri)
         if (priorMiss != null && priorMiss.retryAfterMs > SystemClock.elapsedRealtime()) return@synchronized null
+        val trackId = uri.trackArtworkId()
+        if (trackId != null) {
+            val embedded = decodeEmbeddedArtwork(context, trackId, requestedSize)
+            val bitmap = embedded ?: uri.trackArtworkFallbackAlbumId()?.let(::albumArtworkUri)?.let {
+                loadArtwork(context, it, requestedSize, fitListTarget)
+            }
+            if (bitmap != null) {
+                val result = if (fitListTarget) resizeArtwork(bitmap, requestedSize) else bitmap
+                cacheFor(requestedSize).put(ArtworkKey(uri, requestedSize), result)
+                missingArt.remove(uri)
+                return@synchronized result
+            }
+            missingArt.put(uri, ArtworkMiss.afterFailure(priorMiss, SystemClock.elapsedRealtime(), false))
+            return@synchronized null
+        }
         var sourceAbsent = false
         val thumbnail = if ((fitListTarget || requestedSize == SharedListThumbnailSize) && Build.VERSION.SDK_INT >= 28) {
             // Decode directly to the shared thumbnail instead of opening the provider twice

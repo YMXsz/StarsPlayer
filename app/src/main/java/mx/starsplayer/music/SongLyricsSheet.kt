@@ -505,7 +505,7 @@ internal fun SongLyricsSheet(song: DeviceSong, onDismiss: () -> Unit, onCloseSta
                         .padding(top = 8.dp, bottom = if (landscape) 8.dp else 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SongThumbnail(song.albumId, Modifier.size(if (landscape) 43.dp else 54.dp), corner = 4.dp)
+                        SongThumbnail(song, Modifier.size(if (landscape) 43.dp else 54.dp), corner = 4.dp)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(song.title, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold,
                                 color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })

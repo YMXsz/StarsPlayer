@@ -175,7 +175,7 @@ internal class AlbumOrigin(
 
     @Composable
     fun Artwork(song: DeviceSong, modifier: Modifier, pixels: Int) {
-        val uri = remember(song.albumId) { albumArtworkUri(song.albumId) }
+        val uri = remember(song.id, song.albumId, song.artworkStamp) { songArtworkUri(song) }
         Artwork(uri, modifier, pixels, sourceSong = song.takeIf { pixels >= 256 })
     }
 
