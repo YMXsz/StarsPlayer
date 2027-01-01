@@ -161,7 +161,10 @@ internal fun ChromeControlGroup(
                 else if (value > .56f) sampledDarkness = 0f
             }
         } finally { reading = false }
-        if (!settled) { delay(90); probeEpoch++ }
+        // The tone itself animates for 160/235ms. Sampling faster repeatedly restarts
+        // that animation and adds needless GPU readback pressure while the list moves.
+        // The first motion sample and the final settled sample remain immediate.
+        if (!settled) { delay(if (retainDynamicTone) 160 else 235); probeEpoch++ }
     }
     CompositionLocalProvider(
         LocalGlassAppearance provides appearance,

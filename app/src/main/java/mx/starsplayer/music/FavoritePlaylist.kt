@@ -114,11 +114,11 @@ internal fun AnimatedFavoriteStar(identity: Any?, liked: Boolean, description: S
         scaleX = scale.value
         scaleY = scale.value
     }, contentAlignment = Alignment.Center) {
-        // Keep both original library glyphs ready so the fill/outline changes without
+        // Keep both AMLL glyphs ready so the fill/outline changes without
         // a blank frame on first selection, and only the selected glyph is drawn.
-        SfIcon("star", description.takeUnless { liked }, tint = tint, size = size, weight = FontWeight.Bold,
+        AmllPlaybackIcon("star", description.takeUnless { liked }, tint = tint, size = size, weight = FontWeight.Bold,
             modifier = Modifier.drawWithContent { if (!liked) drawContent() })
-        SfIcon("star.fill", description.takeIf { liked }, tint = tint, size = size, weight = FontWeight.Bold,
+        AmllPlaybackIcon("star.fill", description.takeIf { liked }, tint = tint, size = size, weight = FontWeight.Bold,
             modifier = Modifier.drawWithContent { if (liked) drawContent() })
     }
 }

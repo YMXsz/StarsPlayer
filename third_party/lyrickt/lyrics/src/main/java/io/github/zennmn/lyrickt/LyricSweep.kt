@@ -152,11 +152,12 @@ internal class LyricSweepPalette(
     backing: Boolean,
     solid: Boolean = false,
     focusedBaseOpacity: Float = RESTING_OPACITY,
+    restingOpacity: Float = RESTING_OPACITY,
 ) {
     private val voiceOpacity = if (backing) .4f else 1f
     private val inkAmount = if (solid) 1f else emphasis
-    private val dimAmount = RESTING_OPACITY * (1f - inkAmount)
-    private val maskDarkAmount = if (solid) 1f else RESTING_OPACITY * inkAmount
+    private val dimAmount = restingOpacity * (1f - inkAmount)
+    private val maskDarkAmount = if (solid) 1f else restingOpacity * inkAmount
     val dim = alpha(dimAmount)
     val maskDark = alpha(maskDarkAmount)
     val maskBright = alpha(inkAmount)

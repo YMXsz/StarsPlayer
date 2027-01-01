@@ -44,11 +44,33 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.*
 
-/** Restore the first accepted AMLBG preset: pair 3 (zero-based index 2). */
-internal const val FixedAmlbgPairIndex = 2
+/** The previously accepted third pair remains the default before a song is known. */
+internal const val DefaultAmlbgPairIndex = 2
+
+/** Stable FNV-1a over the song ID. All five original pairs remain available,
+ * but the preferred third/fourth pairs receive 97% of the weighted buckets.
+ * This is deterministic selection, not an inferred cover-suitability score. */
+internal fun amlbgPairForSeed(seed: String): Int {
+    if (seed.isBlank()) return DefaultAmlbgPairIndex
+    var hash = 0xcbf29ce484222325uL
+    for (byte in seed.encodeToByteArray()) {
+        hash = (hash xor (byte.toInt() and 0xff).toULong()) * 0x100000001b3uL
+    }
+    return amlbgPairForBucket((hash % 1000uL).toInt())
+}
+
+internal fun amlbgPairForBucket(bucket: Int): Int = when (bucket.coerceIn(0, 999)) {
+    in 0..9 -> 0
+    in 10..19 -> 1
+    in 20..504 -> 2
+    in 505..989 -> 3
+    else -> 4
+}
 
 /** The upstream third and fourth portrait pairs share the same grid data.
- * Pear's four distinct portrait pairs therefore use the 0,1,2,2,3 mapping. */
+ * Pear's four distinct portrait pairs therefore use the 0,1,2,2,3 mapping.
+ * There is no separate tablet grid: both handheld and tablet landscape use
+ * the five original wide meshes, projected into their actual viewport aspect. */
 internal fun amlbgMeshPreset(pair: Int, landscape: Boolean): Int =
     if (landscape) pair.coerceIn(0, 4) else when (pair.coerceIn(0, 4)) { 3 -> 2; 4 -> 3; else -> pair.coerceIn(0, 2) }
 
@@ -64,6 +86,14 @@ internal fun amlbgWorkingViewport(w: Int, h: Int, density: Float): IntSize {
     return IntSize((w / d / 4f * normalization).roundToInt().coerceAtLeast(1),
         (h / d / 4f * normalization).roundToInt().coerceAtLeast(1))
 }
+/** Preserve the native projection on narrow handset and 4:3 tablet displays. */
+internal fun amlbgDrawableAspect(width: Int, height: Int): Float =
+    width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1)
+
+internal fun amlbgArtworkProjectionScale(aspect: Float, horizontal: Boolean): Float =
+    if (horizontal) (if (aspect < 1f) 1f / aspect else 1f)
+    else (if (aspect >= 1f) aspect else 1f)
+
 internal fun amlbgDrawableDimension(eglPixels: Int?, measuredPixels: Int): Int =
     eglPixels?.takeIf { it > 0 } ?: measuredPixels.coerceAtLeast(1)
 
@@ -107,7 +137,7 @@ internal class AmlbgRenderWake {
     }
 }
 
-private data class AmlbgInputs(val artwork: Bitmap?, val lyrics: Boolean, val active: Boolean, val pair: Int = FixedAmlbgPairIndex, val landscape: Boolean = false, val viewportWidth: Int = 0, val viewportHeight: Int = 0, val resumed: Boolean = false, val resumeEpoch: Int = 0, val seed: String = "")
+private data class AmlbgInputs(val artwork: Bitmap?, val lyrics: Boolean, val active: Boolean, val pair: Int = DefaultAmlbgPairIndex, val landscape: Boolean = false, val viewportWidth: Int = 0, val viewportHeight: Int = 0, val resumed: Boolean = false, val resumeEpoch: Int = 0, val seed: String = "")
 
 private data class AmlbgStandingFrame(val seed: String, val bitmap: Bitmap)
 private data class AmlbgMotionState(
@@ -141,7 +171,7 @@ internal fun AmlbgBackground(
     }
     val liveBands by rememberUpdatedState(liveOutputBands)
     val reportOpaque by rememberUpdatedState(onOpaqueFrame)
-    val pair = FixedAmlbgPairIndex
+    val pair = remember(seed) { amlbgPairForSeed(seed) }
     DisposableEffect(owner) {
         val obs = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) view?.captureStandingFrame()
@@ -590,7 +620,7 @@ private class AmlbgGlEngine(private val context: Context, private val density: F
         }
         bind(r);G.glClearColor(0f,0f,0f,1f);G.glClear(G.GL_COLOR_BUFFER_BIT)
         rotate.use();G.glBindVertexArray(emptyVao);texture(0,mixed.tex);rotate.i("uArtwork",0)
-        val aspect=w.toFloat()/h
+        val aspect=amlbgDrawableAspect(w,h)
         for(i in 0..2)G.glUniformMatrix4fv(rotate.u("uModels[$i]"),1,false,instanceMatrix(i,aspect),0)
         rotate.f("uBlackScrim",.5f);rotate.f("uInstanceStep",.0075f)
         rotate.f("uContrast",1f+breath.contrast);rotate.f("uSaturation",saturation+breath.saturation)
@@ -616,7 +646,7 @@ private class AmlbgGlEngine(private val context: Context, private val density: F
     private fun instanceMatrix(i:Int,aspect:Float):FloatArray {
         val m=FloatArray(16);android.opengl.Matrix.setIdentityM(m,0)
         val s=1f+breath.zoom
-        android.opengl.Matrix.scaleM(m,0,s*(if(aspect<1)1/aspect else 1f),s*(if(aspect>=1)aspect else 1f),1f)
+        android.opengl.Matrix.scaleM(m,0,s*amlbgArtworkProjectionScale(aspect,true),s*amlbgArtworkProjectionScale(aspect,false),1f)
         // Original clockwise rotation matrices, using Android column-major transforms.
         if(i==2)android.opengl.Matrix.rotateM(m,0,(-time/120*360).toFloat(),0f,0f,1f)
         when(i) {

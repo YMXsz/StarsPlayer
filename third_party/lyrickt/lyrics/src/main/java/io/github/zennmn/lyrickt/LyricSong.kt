@@ -67,6 +67,8 @@ public data class LyricVoice(
     val begin: Long? = null,
     val end: Long? = null,
     val agent: String? = null,
+    /** Authored subtitle timing, independent of the primary voice and transliteration. */
+    val translationTokens: List<LyricToken> = emptyList(),
 )
 
 @Serializable
@@ -97,6 +99,9 @@ public data class LyricRuby(
     val text: String,
     val begin: Long? = null,
     val end: Long? = null,
+    /** Explicit Ruby base offsets in the trimmed body token; null means one shared base. */
+    val baseStart: Int? = null,
+    val baseEnd: Int? = null,
 )
 
 @Serializable

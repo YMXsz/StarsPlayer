@@ -43,7 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.neoruaa.glasmio.icons.GlasmioVolumeWaveIcon
+
 import io.github.neoruaa.glasmio.icons.SfIcon
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -400,7 +400,7 @@ internal fun PlayerVolumeControl(readFraction: () -> Float, enabled: Boolean, id
         val span = (maxWidth - 54.dp).coerceIn(0.dp, 300.dp)
         val pose = volumeTrackMotion(span.value, expansion, pull)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SfIcon("speaker.fill", contentDescription = null, size = 14.dp * controlScale, tint = tint,
+            AmllPlaybackIcon("speaker.fill", contentDescription = null, size = 14.dp * controlScale, tint = tint,
                 modifier = Modifier.graphicsLayer {
                     translationX = pose.left.dp.toPx()
                     scaleX = volumeIconPulse(minPulse.value, 0f)
@@ -417,7 +417,7 @@ internal fun PlayerVolumeControl(readFraction: () -> Float, enabled: Boolean, id
                 onCommit = onSeek,
             )
             Spacer(Modifier.width(10.dp))
-            GlasmioVolumeWaveIcon(waveScales = List(4) { index ->
+            AmllVolumeWaveIcon(waveScales = List(4) { index ->
                 volumeIconPulse(maxPulse.value, index * 350f)
             }, size = 20.dp * controlScale, tint = tint,
                 modifier = Modifier.graphicsLayer { translationX = pose.right.dp.toPx() })

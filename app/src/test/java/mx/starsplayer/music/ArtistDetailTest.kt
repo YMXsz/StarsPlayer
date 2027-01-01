@@ -87,9 +87,10 @@ class ArtistDetailTest {
         val catalog = HubCatalog(listOf(song, unknown))
         assertEquals(song.hubAlbumRoute(), catalog.songMenuDestinations(song, "browse").album?.route)
         assertEquals(null, catalog.songMenuDestinations(song, albumCardRoute(song.hubAlbumRoute(), "test")).album)
-        for (route in listOf("hubArtist:artist", "libraryArtist:artist", "artistSongs/hubArtist:artist")) {
+        for (route in listOf("hubArtist:artist", "artistSongs/hubArtist:artist")) {
             assertEquals(listOf("Guest"), catalog.songMenuDestinations(song, route).artists.map(HubGroup::title))
         }
+        assertEquals(emptyList<HubGroup>(), catalog.songMenuDestinations(song, "libraryArtist:artist").artists)
         assertEquals(SongMenuDestinations(), catalog.songMenuDestinations(unknown, "browse"))
     }
 

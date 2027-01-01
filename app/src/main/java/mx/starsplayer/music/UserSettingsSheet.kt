@@ -17,6 +17,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
@@ -47,6 +48,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -89,12 +92,13 @@ import mx.starsplayer.music.ui.theme.StarsGlass
 private val SettingsHeaderHeight = 76.dp
 private val SettingsRowGap = 17.dp
 private val SettingsSheetEase = CubicBezierEasing(.22f, .78f, .22f, 1f)
-private enum class SettingsSubpage { Root, Transition, DynamicArtwork, FullScreenArtwork, ArtworkFolders }
+private enum class SettingsSubpage { Root, Transition, DynamicArtwork, FullScreenArtwork, ArtworkFolders, About }
 
 private enum class SettingsTabletCategory(val titleRes: Int) {
     Library(R.string.tab_library),
     Audio(R.string.settings_audio),
     Display(R.string.settings_display),
+    About(R.string.settings_about),
 }
 
 internal fun settingsTabletRailWidth(width: Dp): Dp = (width * .20f).coerceIn(156.dp, 360.dp)
@@ -164,6 +168,7 @@ internal fun UserSettingsSheet(
             SettingsSubpage.Transition -> tabletCategory = SettingsTabletCategory.Audio
             SettingsSubpage.DynamicArtwork, SettingsSubpage.FullScreenArtwork,
             SettingsSubpage.ArtworkFolders -> tabletCategory = SettingsTabletCategory.Display
+            SettingsSubpage.About -> tabletCategory = SettingsTabletCategory.About
             SettingsSubpage.Root -> Unit
         }
     }
@@ -186,6 +191,7 @@ internal fun UserSettingsSheet(
         SettingsSubpage.DynamicArtwork -> R.string.dynamic_artwork_title
         SettingsSubpage.FullScreenArtwork -> R.string.full_screen_artwork_title
         SettingsSubpage.ArtworkFolders -> R.string.cover_folder_title
+        SettingsSubpage.About -> R.string.settings_about
     })
     val ink = GlasmioTheme.colors.content
     val muted = GlasmioTheme.colors.secondaryContent
@@ -262,6 +268,7 @@ internal fun UserSettingsSheet(
         val artworkScroll = rememberScrollState()
         val dynamicArtworkScroll = rememberScrollState()
         val artworkFolderScroll = rememberScrollState()
+        val aboutScroll = rememberScrollState()
         LaunchedEffect(artworkFolders.isEmpty()) {
             if (artworkFolders.isEmpty()) artworkFolderScroll.scrollTo(0)
         }
@@ -270,11 +277,13 @@ internal fun UserSettingsSheet(
                 SettingsTabletCategory.Library -> librarySettingsScroll
                 SettingsTabletCategory.Audio -> audioSettingsScroll
                 SettingsTabletCategory.Display -> displaySettingsScroll
+                SettingsTabletCategory.About -> aboutScroll
             }
             SettingsSubpage.Transition -> transitionScroll
             SettingsSubpage.DynamicArtwork -> dynamicArtworkScroll
             SettingsSubpage.FullScreenArtwork -> artworkScroll
             SettingsSubpage.ArtworkFolders -> artworkFolderScroll
+            SettingsSubpage.About -> aboutScroll
         }
         val scroll = scrollFor(subpage)
         val rowGapPx = with(density) { SettingsRowGap.roundToPx() }
@@ -412,10 +421,10 @@ internal fun UserSettingsSheet(
                             targetState = subpage,
                             modifier = Modifier.fillMaxSize(),
                             transitionSpec = {
-                                if (targetState != SettingsSubpage.Root) slideInHorizontally(tween(300,easing=SettingsSheetEase)) { it } togetherWith
-                                    slideOutHorizontally(tween(300,easing=SettingsSheetEase)) { -it/3 }
-                                else slideInHorizontally(tween(300,easing=SettingsSheetEase)) { -it/3 } togetherWith
-                                    slideOutHorizontally(tween(300,easing=SettingsSheetEase)) { it }
+                                if (targetState != SettingsSubpage.Root) slideInHorizontally(tween(PairedPageMotionMillis,easing=SettingsSheetEase)) { it } togetherWith
+                                    slideOutHorizontally(tween(PairedPageMotionMillis,easing=SettingsSheetEase)) { -it/3 }
+                                else slideInHorizontally(tween(PairedPageMotionMillis,easing=SettingsSheetEase)) { -it/3 } togetherWith
+                                    slideOutHorizontally(tween(PairedPageMotionMillis,easing=SettingsSheetEase)) { it }
                             },
                             label = "settings-subpage",
                         ) { page ->
@@ -437,7 +446,10 @@ internal fun UserSettingsSheet(
                                 .then(if (tabletSettings) Modifier else Modifier.navigationBarsPadding()).padding(bottom = 20.dp)
                                 .graphicsLayer { translationY = if (landscape) bodyLift else 0f },
                         ) {
-                            if (page == SettingsSubpage.Transition) {
+                            if (page == SettingsSubpage.About ||
+                                (page == SettingsSubpage.Root && tabletSettings && tabletCategory == SettingsTabletCategory.About)) {
+                                AboutSettingsContent(!closing, ink, muted, rowGround)
+                            } else if (page == SettingsSubpage.Transition) {
                                 SongTransitionSettingsContent(transitionSettings, onTransitionSettings,
                                     !closing, ink, muted, rowGround, backdrop, landscape)
                             } else if (page == SettingsSubpage.DynamicArtwork) {
@@ -562,6 +574,15 @@ internal fun UserSettingsSheet(
                                 ) { rebound(); tabletCategory = SettingsTabletCategory.Display; subpage = SettingsSubpage.ArtworkFolders }
                             }
                             }
+                            if (!tabletSettings) {
+                                Spacer(Modifier.height(if (landscape) 14.dp else 26.dp))
+                                Column(Modifier.settingsCard(rowGround)) {
+                                    SettingsNavigationRow(
+                                        title = stringResource(R.string.settings_about), value = null,
+                                        enabled = !closing, ink = ink, muted = muted,
+                                    ) { rebound(); subpage = SettingsSubpage.About }
+                                }
+                            }
                             }
                         }
                         }
@@ -575,6 +596,7 @@ internal fun UserSettingsSheet(
                                     SettingsSubpage.Transition -> SettingsTabletCategory.Audio
                                     SettingsSubpage.DynamicArtwork, SettingsSubpage.FullScreenArtwork,
                                     SettingsSubpage.ArtworkFolders -> SettingsTabletCategory.Display
+                                    SettingsSubpage.About -> SettingsTabletCategory.About
                                     SettingsSubpage.Root -> tabletCategory
                                 },
                                 name = name, enabled = !closing, ink = ink, muted = muted,
@@ -892,6 +914,72 @@ private fun SettingsNavigationRow(
         }
         SfIcon("chevron.right", null, size = 14.dp, tint = muted.copy(alpha = .7f))
     }
+}
+
+@Composable
+private fun AboutSettingsContent(
+    enabled: Boolean, ink: Color, muted: Color, rowGround: Color,
+) {
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val version = remember(context) {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+            .getOrNull().orEmpty()
+    }
+    fun openProject(url: String) {
+        runCatching { uriHandler.openUri(url) }.onFailure {
+            android.widget.Toast.makeText(context, R.string.settings_about_link_failed,
+                android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 34.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Use the real adaptive icon layers, including the variant-specific colors.
+        // Crop the 108dp source to its 72dp safe viewport, just like the README icon.
+        Box(Modifier.size(88.dp).clip(RoundedCornerShape(20.dp))) {
+            Image(painterResource(R.drawable.ic_launcher_background), null,
+                Modifier.matchParentSize().graphicsLayer { scaleX = 1.5f; scaleY = 1.5f })
+            Image(painterResource(R.drawable.ic_launcher_foreground), null,
+                Modifier.matchParentSize().graphicsLayer { scaleX = 1.5f; scaleY = 1.5f })
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(stringResource(R.string.app_name), color = ink, fontSize = 24.sp,
+            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        if (version.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(stringResource(R.string.settings_about_version, version), color = muted,
+                fontSize = 14.sp, textAlign = TextAlign.Center)
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(stringResource(R.string.settings_about_tagline), color = muted,
+            fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center)
+    }
+    Spacer(Modifier.height(19.dp))
+    Column(Modifier.settingsCard(rowGround)) {
+        SettingsNavigationRow(stringResource(R.string.settings_about_project), "GitHub",
+            enabled, ink, muted) { openProject("https://github.com/YMXsz/StarsPlayer") }
+    }
+    Spacer(Modifier.height(26.dp))
+    SettingsGroupTitle(R.string.settings_about_acknowledgments, muted)
+    Spacer(Modifier.height(7.dp))
+    Column(Modifier.settingsCard(rowGround)) {
+        val projects = listOf(
+            "LyricKt" to "https://github.com/Zennmn/LyricKt",
+            "AMLL" to "https://github.com/amll-dev/applemusic-like-lyrics",
+            "MelismaKit" to "https://github.com/kmgcc/melismakit",
+            "AndroidX Media3" to "https://github.com/androidx/media",
+        )
+        projects.forEachIndexed { index, (name, url) ->
+            if (index > 0) SettingsRowDivider(muted)
+            SettingsNavigationRow(name, null, enabled, ink, muted) { openProject(url) }
+        }
+    }
+    Spacer(Modifier.height(9.dp))
+    Text(stringResource(R.string.settings_about_credit_note),
+        Modifier.padding(horizontal = 34.dp), color = muted, fontSize = 13.sp, lineHeight = 18.sp)
 }
 
 @Composable

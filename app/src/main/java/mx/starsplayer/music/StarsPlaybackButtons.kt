@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.neoruaa.glasmio.core.GlasmioTheme
-import io.github.neoruaa.glasmio.icons.SfIcon
+
 
 @Composable
 internal fun StarsPlayPauseButton(
@@ -131,7 +131,7 @@ private fun PlayerPlayPauseIcon(
         label = if (mini) "miniPlayPauseIcon" else "playerPlayPauseIcon",
         modifier = Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value },
     ) { active ->
-        SfIcon(
+        AmllPlaybackIcon(
             if (active) "pause.fill" else "play.fill",
             contentDescription = stringResource(if (active) R.string.player_pause else R.string.player_play),
             size = if (!mini || expandedSize > 0.dp) expandedSize else if (active) 18.dp else 16.dp,
@@ -158,7 +158,7 @@ internal fun MiniNextIcon(progress: State<Float>, size: Dp = 26.dp, mirrored: Bo
     val thirdVisible by remember(progress) { derivedStateOf { progress.value < SkipGlyphSamples[1][0] } }
     Box(Modifier.size(size).graphicsLayer { scaleX = if (mirrored) -1f else 1f }, contentAlignment = Alignment.Center) {
         repeat(if (thirdVisible) 3 else 2) { index ->
-            SfIcon("play.fill", contentDescription = if (index == 0) stringResource(if (mirrored) R.string.player_previous else R.string.player_next) else null,
+            AmllPlaybackIcon("skip.triangle", contentDescription = if (index == 0) stringResource(if (mirrored) R.string.player_previous else R.string.player_next) else null,
                 size = size * (24.75f / 44f), tint = tint, weight = if (size == 26.dp) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = Modifier.graphicsLayer {
                     val p = progress.value.coerceIn(0f, 1f)
@@ -228,7 +228,7 @@ internal fun StarsWideMode(symbol: String, label: Int, selected: Boolean, enable
     Box(modifier.then(if (interactionEnabled) Modifier.starsButtonAction(interactionEnabled, feedback = false, role = null, onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center) {
         val ink = (if (selected && enabled) selectedTint else tint).copy(alpha = if (!enabled) .22f else if (selected) 1f else .55f)
-        SfIcon(symbol, contentDescription = stringResource(label), tint = ink, size = 22.dp,
+        AmllPlaybackIcon(symbol, contentDescription = stringResource(label), tint = ink, size = 22.dp,
             weight = if (selected) FontWeight.Bold else FontWeight.Medium)
     }
 }
@@ -293,7 +293,7 @@ internal fun StarsTabletMiniPlayerContent(
 private fun TabletMiniTool(symbol: String, label: Int, enabled: Boolean, tint: Color, modifier: Modifier, interactionEnabled: Boolean = enabled, onClick: () -> Unit) {
     Box(modifier.then(if (interactionEnabled) Modifier.starsButtonAction(interactionEnabled, feedback = false, role = null, onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center) {
-        SfIcon(symbol, contentDescription = stringResource(label), tint = tint.copy(alpha = if (enabled) 1f else .25f), size = 23.dp)
+        AmllPlaybackIcon(symbol, contentDescription = stringResource(label), tint = tint.copy(alpha = if (enabled) 1f else .25f), size = 23.dp)
     }
 }
 @Composable

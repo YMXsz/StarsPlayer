@@ -448,7 +448,10 @@ private suspend fun applyCategory(raw: String?, groups: List<Group>, translation
     val sources = parseQrc(text).ifEmpty { parseLrc(text) }
     if (sources.isEmpty()) return
     for (group in groups) for (target in group.members) {
-        if (translation) target.voice.translation = "" else {
+        if (translation) {
+            target.voice.translation = ""
+            target.voice.translationTokens = emptyList()
+        } else {
             target.voice.pronunciation = ""
             target.voice.pronunciationTokens = emptyList()
             target.voice.qrcReadingClock = null
@@ -458,7 +461,10 @@ private suspend fun applyCategory(raw: String?, groups: List<Group>, translation
         val target = match.member
         val source = sources[match.sourceIndex]
         val value = if (target.background) unwrapBackingText(source.text) else source.text
-        if (translation) target.voice.translation = value else {
+        if (translation) {
+            target.voice.translation = value
+            target.voice.translationTokens = emptyList()
+        } else {
             target.voice.pronunciation = value
             target.voice.pronunciationTokens = if (target.background) unwrapBackingTokens(source.tokens) else source.tokens
             target.voice.qrcReadingClock = QrcReadingClock(source.begin, source.end, target.begin, target.end)

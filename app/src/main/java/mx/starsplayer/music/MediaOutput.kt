@@ -209,7 +209,7 @@ internal fun MediaOutputButton(
                         optical.size(size), tint = tint)
                     OutputGlyph.Headphones -> SfIcon("headphones", description, modifier = optical, tint = tint,
                         size = size, weight = FontWeight.Medium)
-                    else -> SfIcon("airplay.audio", description, modifier = optical, tint = tint,
+                    else -> AmllPlaybackIcon("airplay.audio", description, modifier = optical, tint = tint,
                         size = size, weight = FontWeight.Medium)
                 }
             }

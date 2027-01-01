@@ -161,6 +161,21 @@ class HubSearchResultsTest {
         assertEquals(listOf("Blue sky", "蓝天", "Echo"), searchableLyricLines(multi))
     }
 
+    @Test fun playerDocumentAndSearchUseOnlyTheSelectedTranslationLanguage() = runBlocking {
+        val xml = """<tt xmlns:m="http://www.w3.org/ns/ttml#metadata"><body><p begin="1" end="2">Original
+          <span m:role="x-translation" xml:lang="en">English</span>
+          <span m:role="x-translation" xml:lang="zh-CN">Chinese</span>
+          <span m:role="x-roman">Reading</span></p></body></tt>"""
+        val en = parsePlayerLyricsDocument(xml, 2000, false, "en")!!
+        val zh = parsePlayerLyricsDocument(xml, 2000, false, "zh-Hans")!!
+        val ja = parsePlayerLyricsDocument(xml, 2000, false, "ja")!!
+        assertTrue(searchableLyricLines(en).contains("English"))
+        assertFalse(searchableLyricLines(en).contains("Chinese"))
+        assertTrue(searchableLyricLines(zh).contains("Chinese"))
+        assertFalse(searchableLyricLines(zh).contains("English"))
+        assertEquals("", ja.lines.single().main.translation)
+        assertEquals("Reading", ja.lines.single().main.pronunciation)
+    }
     @Test fun excerptKeepsTheMatchInLongLines() {
         val excerpt = findLyricExcerpt(listOf("夜".repeat(120) + "烟火" + "风".repeat(120)), "烟火").orEmpty()
         assertTrue(excerpt.startsWith("…"))

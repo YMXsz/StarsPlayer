@@ -33,8 +33,9 @@ include(":lyrics")
 val lyricEngine = providers.gradleProperty("stars.lyricsEngine").orElse("legacy").get()
 require(lyricEngine in setOf("legacy", "upstream")) { "stars.lyricsEngine must be legacy or upstream" }
 project(":lyrics").projectDir = file(if (lyricEngine == "upstream") "third_party/lyrickt-upstream-trial/lyrics" else "third_party/lyrickt/lyrics")
-include(":appApple")
+
 include(":glasmioUi")
 include(":glasmioIcons")
 
 include(":glasmioGlass")
+include(":glasmioScaffold")

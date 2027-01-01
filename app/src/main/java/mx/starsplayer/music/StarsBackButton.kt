@@ -22,13 +22,14 @@ internal fun StarsBackButton(
     onLongClick: (() -> Unit)? = null,
     grouped: Boolean = false,
     showsClose: Boolean = false,
+    glyphModifier: Modifier = Modifier,
 ) {
     StarsGlassIconButton(onClick, size, modifier, grouped = grouped, onLongClick = onLongClick) {
         if (showsClose) {
-            StarsButtonGlyph(StarsButtonIcon.Close, description, 18.dp, ink, Modifier.align(Alignment.Center))
+            StarsButtonGlyph(StarsButtonIcon.Close, description, 18.dp, ink, Modifier.align(Alignment.Center).then(glyphModifier))
         } else {
             Icon(painterResource(R.drawable.icon_back_custom), description,
-                Modifier.align(Alignment.Center).size(width = glyphHeight * (11.251f / 19.301f), height = glyphHeight),
+                Modifier.align(Alignment.Center).size(width = glyphHeight * (11.251f / 19.301f), height = glyphHeight).then(glyphModifier),
                 tint = ink)
         }
     }

@@ -138,6 +138,50 @@ class SongCreditMetadataTest {
         assertEquals(emptyList<SongCredit>(), read(atom("moov", atom("ilst", atom("soar", data("SortOnly"))))))
     }
 
+    @Test fun primaryDisplayArtistsAndComposerDoNotAppendSecondaryOrIndexedSortNames() {
+        val artist = "\u77e5\u66f4\u9e1f"
+        val table = freeform("ARTISTS", "Robin;Unexpected alias") +
+            atom("soar", data("Robin, HOYO-MiX")) +
+            atom("\u00a9ART", data("$artist, HOYO-MiX")) +
+            atom("\u00a9wrt", data("Actual composer")) + atom("soco", data("Composer sort")) +
+            freeform("LYRICIST", "Real writer") + freeform("PRODUCER", "Real producer")
+        val song = DeviceSong(4151L, "Song", listOf("Robin", "HOYO-MiX", "Index alias"),
+            2000L, 1L, "Album", composer = "Composer sort")
+        val actual = mergeSongCredits(song, read(atom("moov", atom("ilst", table))))
+        assertEquals(listOf(
+            SongCredit(artist, SongCreditRole.Artist),
+            SongCredit("HOYO-MiX", SongCreditRole.Artist),
+            SongCredit("Actual composer", SongCreditRole.Composer),
+            SongCredit("Real writer", SongCreditRole.Lyricist),
+            SongCredit("Real producer", SongCreditRole.Producer),
+        ), actual)
+    }
+
+    @Test fun secondaryArtistFieldIsOnlyUsedWhenPrimaryArtistIsMissing() {
+        val table = freeform("ARTISTS", "First;Second") + atom("soar", data("Sort only"))
+        assertEquals(listOf(SongCredit("First", SongCreditRole.Artist),
+            SongCredit("Second", SongCreditRole.Artist)), read(atom("moov", atom("ilst", table))))
+        val primary = atom("\u00a9ART", data("First")) + atom("\u00a9ART", data("Second"))
+        assertEquals(listOf(SongCredit("First", SongCreditRole.Artist),
+            SongCredit("Second", SongCreditRole.Artist)),
+            read(atom("moov", atom("ilst", primary + freeform("ARTISTS", "Other alias")))))
+    }
+
+    @Test fun explicitSeparateRoleIsPreservedWithoutReintroducingIndexAliases() {
+        val song = DeviceSong(4152L, "Song", listOf("Localized artist", "Sort spelling"),
+            2000L, 1L, "Album", composer = "Fallback")
+        val actual = mergeSongCredits(song, listOf(
+            SongCredit("Localized artist", SongCreditRole.Artist),
+            SongCredit("Another performer", SongCreditRole.Performer),
+            SongCredit("Actual composer", SongCreditRole.Composer),
+        ))
+        assertEquals(listOf(
+            SongCredit("Localized artist", SongCreditRole.Artist),
+            SongCredit("Another performer", SongCreditRole.Performer),
+            SongCredit("Actual composer", SongCreditRole.Composer),
+        ), actual)
+    }
+
     @Test fun actualIndexedArtistsExpandMatchingCombinedTagsWithoutDuplicates() {
         val song = DeviceSong(4111L, "Song", listOf("HOYO-MiX", "MIREI"), 2000L, 1L, "Album",
             composer = "Wen & Ruby Qu")

@@ -1,3 +1,4 @@
+import java.util.Properties
 import com.android.build.api.variant.FilterConfiguration
 
 plugins {
@@ -19,6 +20,19 @@ android {
         versionName = providers.gradleProperty("stars.versionName").get()
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // The two package IDs share all application sources and dependencies.
+    // Apple is a release-only flavor, not an independent app module.
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("standard") {
+            dimension = "distribution"
+        }
+        create("apple") {
+            dimension = "distribution"
+            applicationId = "com.apple.android.music"
+        }
     }
 
     sourceSets {
@@ -47,6 +61,13 @@ android {
             }
         }
         release {
+            // Local development builds can reuse the installed app certificate without shipping a key.
+            val localSigning = providers.fileContents(rootProject.layout.projectDirectory.file("signing.properties"))
+                .asText.map { Properties().apply { load(it.reader()) }.getProperty("useExistingDebugKey") == "true" }
+                .orElse(false)
+            if (localSigning.get() && providers.gradleProperty("stars.unsignedRelease").orNull != "true") {
+                signingConfig = signingConfigs.getByName("debug")
+            }
             optimization {
                 enable = true
             }
@@ -87,21 +108,35 @@ android {
 }
 
 androidComponents {
+    beforeVariants(selector().withFlavor("distribution" to "apple")) { variant ->
+        // No duplicate Apple debug, performance or instrumentation APKs.
+        if (variant.buildType != "release") variant.enable = false
+    }
     onVariants(selector().withBuildType("release")) { variant ->
+        val apple = variant.productFlavors.any { it.first == "distribution" && it.second == "apple" }
         variant.outputs.forEach { output ->
             val abi = output.filters.find { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier
+            // Standard retains all existing ABI splits and the universal APK.
+            // Apple only packages the arm64-v8a output, not an all-ABI universal.
+            if (apple && abi != "arm64-v8a") output.enabled.set(false)
             val architecture = abi ?: "universal"
-            output.outputFileName.set(output.versionName.map { version -> "Stars Player-$version-$architecture.apk" })
+            val label = if (apple) "Stars Player Apple" else "Stars Player"
+            output.outputFileName.set(output.versionName.map { version -> "$label-$version-$architecture.apk" })
         }
     }
+}
+
+// Keep existing command-line test workflows valid after introducing flavors.
+tasks.register("testDebugUnitTest") {
+    group = "verification"
+    description = "Runs the standard Debug unit tests."
+    dependsOn("testStandardDebugUnitTest")
 }
 
 dependencies {
     implementation("androidx.media3:media3-exoplayer:1.10.1")
     implementation("io.github.anilbeesetti:nextlib-media3ext:1.10.1-0.13.0")
-    implementation("io.github.neoruaa.glasmio:glasmio-scaffold:0.1.6") {
-        exclude(group = "io.github.neoruaa.glasmio", module = "glasmio-ui")
-    }
+    implementation(project(":glasmioScaffold"))
     implementation(project(":glasmioUi"))
     // Use the same overscroll engine as glasmio-scaffold for the native lyric list.
     implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.3")

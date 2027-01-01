@@ -1116,6 +1116,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     val context = LocalContext.current
+                    val preferredLyricsLanguage = stringResource(R.string.lyric_translation_language_tag)
                     val artworkDisplay = rememberArtworkDisplaySettings(context, libraryPreferences, uiLifecycle, songs, mediaSnapshotRevision)
                     val fullScreenArtworkMode = artworkDisplay.fullScreenMode
                     val dynamicArtworkEnabled = artworkDisplay.dynamicEnabled
@@ -1430,22 +1431,46 @@ class MainActivity : ComponentActivity() {
                         initialNavigationContentReady && bottomControlsReady && !playback.isRestoringSession
                     }
                     val preparedSearchGenreArt by produceState<PreparedSearchGenreArt?>(null, hubCatalog.searchGenreSlots, hasAudioPermission) {
-                        if (hasAudioPermission) {
-                            // Warm only after visible startup content is ready.
-                            // If Search is selected earlier, start immediately and
-                            // let its normal content loader cover the pending batch.
-                            if (hubCatalog.searchGenreSlots.isNotEmpty()) {
-                                kotlinx.coroutines.withTimeoutOrNull(800) {
-                                    snapshotFlow { initialNavigationContentReady || selectedTab == "search" }.first { it }
+                        val slots = hubCatalog.searchGenreSlots
+                        if (!hasAudioPermission) {
+                            value = null
+                            return@produceState
+                        }
+                        if (slots.isEmpty()) {
+                            value = prepareSearchGenreArt(context, slots)
+                            return@produceState
+                        }
+                        // Speculative Search thumbnails must not compete with the first
+                        // visible page or continuous scrolling. Actual Search entry still
+                        // starts immediately; only an idle, hidden Search gets the delay.
+                        uiLifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                            snapshotFlow {
+                                when {
+                                    isPlayerExpanded || isPlayerClosing -> 0
+                                    selectedTab == "search" -> 2
+                                    initialNavigationContentReady && !latestTabPageState.value.isScrollInProgress -> 1
+                                    else -> 0
                                 }
+                            }.collectLatest { priority ->
+                                if (priority == 0 || value?.slots == slots) return@collectLatest
+                                if (priority == 1) delay(350)
+                                value = prepareSearchGenreArt(context, slots)
                             }
-                            value = prepareSearchGenreArt(context, hubCatalog.searchGenreSlots)
-                        } else value = null
+                        }
                     }
                     val currentPreparedGenreArt by rememberUpdatedState(preparedSearchGenreArt?.takeIf { it.slots == hubCatalog.searchGenreSlots })
                     val currentSearchGenreReady by rememberUpdatedState(hubCatalog.searchGenreSlots.isEmpty() || preparedSearchGenreArt?.slots == hubCatalog.searchGenreSlots)
-                    val resolveSongMenu = remember(hubCatalog, activeRoute) {
-                        { song: DeviceSong -> hubCatalog.songMenuDestinations(song, activeRoute) }
+                    val songMenuOrigin = songMenuPage(activeRoute,
+                        libraryContext = selectedTab == "library" || (selectedTab == "search" && searchInLibrary))
+                    val resolveSongMenu = remember(hubCatalog, activeRoute, songMenuOrigin) {
+                        { song: DeviceSong -> hubCatalog.songMenuDestinations(song, activeRoute, songMenuOrigin) }
+                    }
+                    // Mini-player/queue menus are not menus of the underlying list.
+                    val resolveBackgroundPlayerMenu = remember(hubCatalog, activeRoute) {
+                        { song: DeviceSong -> hubCatalog.songMenuDestinations(song, activeRoute, SongMenuPage.ExternalList) }
+                    }
+                    val resolvePlaybackMenu = remember(hubCatalog) {
+                        { song: DeviceSong -> hubCatalog.playerArtistMenuDestinations(song) }
                     }
                     val albumEntryTags = remember { android.util.LruCache<Pair<String, String>, AlbumDetailMetadata>(128) }
                     val albumEntrySurfaces = remember { android.util.LruCache<Pair<String, String>, Color>(128) }
@@ -1752,15 +1777,62 @@ class MainActivity : ComponentActivity() {
                     val recentSearchHits = remember(searchCatalog, searchHistory, searchDataRetained, hasAudioPermission) {
                         if (searchDataRetained && hasAudioPermission) resolveRecentSearchHits(searchHistory, searchCatalog) else emptyList()
                     }
-                    val lyricIndex = remember(context.applicationContext) { LocalLyricsIndex.get(context.applicationContext) }
-                    LaunchedEffect(lyricIndex, uiLifecycle, hasAudioPermission, mediaSnapshotRevision) {
-                        if (hasAudioPermission && mediaSnapshotRevision > 0) {
-                            val snapshot = songs
-                            uiLifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { lyricIndex.refresh(snapshot) }
-                        }
-                    }
                     val lyricSearch = searchDataRetained && !searchInLibrary &&
                         hasAudioPermission && songSearch.isNotBlank() && songs.isNotEmpty()
+                    val catalogWorkGate = remember { CatalogBackgroundWorkGate() }
+                    val indexedCatalogAvailable = hasAudioPermission && mediaSnapshotRevision > 0 &&
+                        (songs.isEmpty() || hubCatalog.songs === songs)
+                    var catalogQuietFallbackReady by remember { mutableStateOf(false) }
+                    LaunchedEffect(indexedCatalogAvailable, audioAccess.showWelcome, welcomeLeaving) {
+                        catalogQuietFallbackReady = false
+                        if (indexedCatalogAvailable && !audioAccess.showWelcome && !welcomeLeaving) {
+                            // A player-covering page or an already expanded Search
+                            // may never register the ordinary first-artwork commit.
+                            // The normal handoff wins; this bounded fallback prevents
+                            // indefinitely starving actual verified media data.
+                            delay(2500)
+                            catalogQuietFallbackReady = true
+                        }
+                    }
+                    val currentCatalogWorkObservation by rememberUpdatedState {
+                        val quiet = indexedCatalogAvailable &&
+                            (initialNavigationContentReady || catalogQuietFallbackReady) && bottomControlsReady &&
+                            !audioAccess.showWelcome && !welcomeLeaving && !playback.isRestoringSession &&
+                            !chromeInMotionState.value && !fingerDown && !latestTabPageState.value.isScrollInProgress &&
+                            pendingAlbumPush == null &&
+                            routeMotion.frame.value.phase == io.github.neoruaa.glasmio.scaffold.GlasmioNavigationPhase.Idle &&
+                            !playerExpansion.isRunning && !isPlayerClosing && !playerDragging &&
+                            !queueDragging && lyricScrubPosition == null
+                        // Even a direct Tab change may have no intermediate motion
+                        // frame; start a new quiet interval for the actual entry.
+                        quiet to listOf(selectedTab, activeRoute, isPlayerExpanded, playerPane.open, mediaSnapshotRevision)
+                    }
+                    val currentLyricsIndexDemand by rememberUpdatedState(lyricSearch && currentSearchInteractive)
+                    LaunchedEffect(catalogWorkGate, uiLifecycle) {
+                        uiLifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                            try {
+                                launch {
+                                    snapshotFlow { currentLyricsIndexDemand }.collect(catalogWorkGate::setLyricsRequested)
+                                }
+                                snapshotFlow { currentCatalogWorkObservation() }.collectLatest { (quiet, _) ->
+                                    catalogWorkGate.setQuiet(false)
+                                    if (quiet) {
+                                        delay(350)
+                                        catalogWorkGate.setQuiet(true)
+                                    }
+                                }
+                            } finally {
+                                catalogWorkGate.reset()
+                            }
+                        }
+                    }
+                    val lyricIndex = remember(context.applicationContext) { LocalLyricsIndex.get(context.applicationContext) }
+                    LaunchedEffect(lyricIndex, uiLifecycle, hasAudioPermission, mediaSnapshotRevision, preferredLyricsLanguage) {
+                        if (hasAudioPermission && mediaSnapshotRevision > 0) {
+                            val snapshot = songs
+                            uiLifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { lyricIndex.refresh(snapshot, catalogWorkGate, preferredLyricsLanguage) }
+                        }
+                    }
                     val lyricStatus = if (lyricSearch) lyricIndex.status.collectAsState().value else LyricIndexStatus()
                     val scanningLyrics = lyricSearch && lyricStatus.refreshing
                     val searchableSongIds = remember(songs) { songs.mapTo(HashSet(songs.size), DeviceSong::id) }
@@ -1910,8 +1982,6 @@ class MainActivity : ComponentActivity() {
                         }
                         libraryAlbumSortOrder.applyTo(sorted).sortedBy { it.route !in pinnedAlbumRoutes }
                     })
-                    WarmLibraryArtwork(visibleLibraryAlbums, hasAudioPermission && selectedTab == "library" &&
-                        activeRoute == LibraryCategory.Albums.route && !isPlayerExpanded && !isPlayerClosing, limit = 4)
                     val visibleLibraryArtists by rememberUpdatedState(remember(savedCatalog, favoriteIds, libraryArtistFilter, pinnedArtistRoutes, likedArtistRoutes, libraryLocale) {
                         val groups = if (libraryArtistFilter == LibraryFilter.Favorites) {
                             savedCatalog.artists.filter { artist -> artist.route in likedArtistRoutes || artist.tracks.any { it.id in favoriteIds } }
@@ -1986,11 +2056,19 @@ class MainActivity : ComponentActivity() {
                             PlaylistWarmTarget(ids, libraryPreferences.getString("cover:" + playlistKey(name), null)?.let(Uri::parse))
                         }.toList()
                     }
-                    val warmListImages = remember(selectedTab, discovery, visibleLibrarySections, artistCoverSource) {
+                    val warmListImages = remember(selectedTab, discovery, visibleLibrarySections, artistCoverSource,
+                        visibleLibraryAlbums, libraryAlbumGrid) {
                         if (selectedTab == "library") {
-                            visibleLibrarySections.asSequence().flatMap { it.songs.asSequence() }.take(12)
+                            val songs = visibleLibrarySections.asSequence().flatMap { it.songs.asSequence() }.take(12)
                                 .mapNotNull { albumArtworkUri(it.albumId) }.distinct()
                                 .map { ListEntryWarmTarget(it, SharedListThumbnailSize) }.toList()
+                            // Preserve provider previews, but warm from an idle root instead
+                            // of racing the first actual grid draw after the Albums tap.
+                            val albums = if (libraryAlbumGrid) visibleLibraryAlbums.asSequence().take(4)
+                                .mapNotNull { albumArtworkUri(it.cover.albumId) }.distinct()
+                                .map { ListEntryWarmTarget(it, LibraryGridArtworkSize) }.toList()
+                            else emptyList()
+                            (songs + albums).distinct()
                         } else {
                             // Browse uses its discovery ledger, not listening history. Warm
                             // precisely the two banners that can appear in the initial viewport.
@@ -2001,14 +2079,6 @@ class MainActivity : ComponentActivity() {
                                 )
                             }.distinct()
                         }
-                    }
-                    WarmNavigationEntries(uiLifecycle, mediaSnapshotRevision, warmAlbums, warmArtists, warmPlaylists, warmListImages) {
-                        hasAudioPermission && initialNavigationContentReady &&
-                            !audioAccess.showWelcome && !welcomeLeaving &&
-                            activeRoute == selectedTab && !searchPresent &&
-                            !chromeInMotion && !isPlayerExpanded && !isPlayerClosing &&
-                            pendingAlbumPush == null && !latestTabPageState.value.isScrollInProgress &&
-                            routeMotion.frame.value.phase == io.github.neoruaa.glasmio.scaffold.GlasmioNavigationPhase.Idle
                     }
                     fun playFromSource(song: DeviceSong, tracks: List<DeviceSong>, source: PlaybackQueueSource? = null) {
                         playback.requestNewPlayback(playback.queue.select(song, tracks, source), playbackListSourceKey(selectedTab, activeRoute))
@@ -2090,6 +2160,13 @@ class MainActivity : ComponentActivity() {
                         notifyLibraryAction(R.string.library_removed)
                     }
                     val removeFromLibrary: (DeviceSong) -> Unit = { removeLibrarySongs(setOf(it.id)) }
+                    val removeAlbumFromLibrary: (HubGroup) -> Unit = { group ->
+                        removeLibrarySongs(group.tracks.map(DeviceSong::id).toSet())
+                        val route = group.route
+                        pinnedAlbumRoutes = pinnedAlbumRoutes - route
+                        libraryPreferences.edit { putStringSet("pinned_album_routes", pinnedAlbumRoutes) }
+                        recordLibraryPin(libraryPreferences, route, false)
+                    }
                     val currentLyrics = lyricsResult?.takeIf { playerLyricsBelongToSong(currentSong?.id, it.first) }?.second
                     val timedLyrics = currentLyrics?.isTimed == true
                     var heldPlayerLyrics by remember { mutableStateOf<HeldPlayerLyrics?>(null) }
@@ -2173,7 +2250,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     LaunchedEffect(context, currentSong?.id, isPlayerExpanded, hasAudioPermission,
-                        tabletContent, if (tabletContent) mediaSnapshotRevision else 0, uiLifecycle) {
+                        tabletContent, if (tabletContent) mediaSnapshotRevision else 0, uiLifecycle, preferredLyricsLanguage) {
                         val selected = currentSong
                         if (selected == null || !hasAudioPermission) {
                             lyricsResult = null
@@ -2265,13 +2342,17 @@ class MainActivity : ComponentActivity() {
                         MissingMusicLabels(unknownSongLabel, unknownArtistLabel, unknownAlbumLabel)
                     }
                     LaunchedEffect(hasAudioPermission, metadataLabels) {
+                        var validationJob: kotlinx.coroutines.Job? = null
                         if (hasAudioPermission) snapshotFlow { mediaLibraryRevision }.collect { revision ->
+                            // Retire stale enrichment before the next provider read.
+                            validationJob?.cancel()
+                            validationJob?.join()
                             // Finish the active provider read; only the latest pending revision needs a follow-up pass.
                             val snapshot = withContext(Dispatchers.IO) {
                                 val result = mutableListOf<DeviceSong>()
                                 val tagCache = CatalogMetadataTagCache(context)
                                 val albumReconciler = CatalogAlbumReconciler(context)
-                                val pending = mutableListOf<PendingCatalogMetadata>()
+                                val pending = mutableListOf<PendingCatalogVerification>()
                                 val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM_ID, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DATE_ADDED, MediaStore.Audio.AudioColumns.TRACK, MediaStore.MediaColumns.DISPLAY_NAME)
                                 fun providerQuery(columns: Array<String>) = context.contentResolver.query(
                                     MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, columns,
@@ -2358,11 +2439,9 @@ class MainActivity : ComponentActivity() {
                                         albumReconciler.register(id, fileStamp)
                                         val indexedAlbumArtist = if (albumArtistCol >= 0) cursor.getString(albumArtistCol).orEmpty() else ""
                                         val compilation = (compilationCol >= 0 && isCompilationFlag(cursor.getString(compilationCol))) ||
-                                            isCompilationAlbumArtist(indexedAlbumArtist) ||
-                                            compilationTags.read(id,
-                                                if (modifiedCol >= 0) cursor.getLong(modifiedCol) else 0L,
-                                                if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L,
-                                                if (generationCol >= 0) cursor.getLong(generationCol) else 0L)
+                                            isCompilationAlbumArtist(indexedAlbumArtist)
+                                        val compilationRequest = CatalogCompilationRequest(id,
+                                            fileStamp.providerModified, fileStamp.providerSize, fileStamp.generation)
                                         val indexed = DeviceSong(
                                             id, knownMusicMetadata(indexedTitle).orEmpty(), splitArtists(cursor.getString(artistCol).orEmpty()),
                                             cursor.getLong(durationCol), cursor.getLong(albumIdCol), knownMusicMetadata(indexedAlbum).orEmpty(),
@@ -2374,17 +2453,33 @@ class MainActivity : ComponentActivity() {
                                             isCompilation = compilation,
                                             albumTrack = if (albumTrackCol >= 0) cursor.getInt(albumTrackCol) else 0,
                                         )
-                                        val row = PendingCatalogMetadata(indexed, filename, fileStamp, checkTitle, checkAlbum)
-                                        val cached = tagCache.cached(row)
-                                        val tags = cached ?: if (row.needsImmediateRead) tagCache.read(row) else null
-                                        if (cached == null && !row.needsImmediateRead) pending += row
-                                        result += row.display(tags, metadataLabels)
+                                        val indexedRow = PendingCatalogMetadata(indexed, filename, fileStamp, checkTitle, checkAlbum)
+                                        val cached = tagCache.cached(indexedRow)
+                                        val tags = cached ?: if (indexedRow.needsImmediateRead) tagCache.read(indexedRow) else null
+                                        val resolved = indexedRow.display(tags, metadataLabels)
+                                        // Provider/album-artist evidence and warm explicit tags
+                                        // are immediately authoritative. On a fresh install do
+                                        // not open every otherwise reliable track just to prove
+                                        // the absence of an embedded compilation flag.
+                                        val embeddedCompilation = if (resolved.isCompilation) true else
+                                            compilationTags.cached(compilationRequest) ?: if (indexedRow.needsImmediateRead)
+                                                compilationTags.read(compilationRequest) else null
+                                        val displayed = if (embeddedCompilation == true && !resolved.isCompilation)
+                                            resolved.copy(isCompilation = true) else resolved
+                                        // Carry known embedded evidence into any later text correction.
+                                        val row = if (embeddedCompilation == true && !indexed.isCompilation)
+                                            indexedRow.copy(indexed = indexed.copy(isCompilation = true)) else indexedRow
+                                        val verifyTags = cached == null && !row.needsImmediateRead
+                                        val verifyCompilation = compilationRequest.takeIf { embeddedCompilation == null }
+                                        if (verifyTags || verifyCompilation != null)
+                                            pending += PendingCatalogVerification(row, verifyTags, verifyCompilation)
+                                        result += displayed
                                     }
                                     val ids = result.mapTo(HashSet(), DeviceSong::id)
                                     compilationTags.finish(ids)
                                     tagCache.finish(ids)
                                     CatalogMetadataSnapshot(result.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, DeviceSong::title)),
-                                        pending, tagCache, albumReconciler)
+                                        pending, tagCache, albumReconciler, compilationTags)
                                 }
                             }
                             if (snapshot != null) {
@@ -2426,25 +2521,44 @@ class MainActivity : ComponentActivity() {
                                 // Don't block the first visible snapshot on that one-time file-tag
                                 // validation. The file-stamp mismatches above are already corrected.
                                 if (snapshot.pending.isNotEmpty()) {
-                                    val corrected = withContext(Dispatchers.IO) {
-                                        val updates = HashMap<Long, DeviceSong>()
-                                        val byId = snapshot.songs.associateBy(DeviceSong::id)
-                                        val ids = byId.keys
-                                        for ((index, row) in snapshot.pending.sortedByDescending { it.indexed.dateAdded }.withIndex()) {
-                                            ensureActive()
-                                            val tags = snapshot.tags.read(row) ?: continue
-                                            val displayed = row.display(tags, metadataLabels)
-                                            if (byId[displayed.id] != displayed) updates[displayed.id] = displayed
-                                            if (index % 24 == 23) snapshot.tags.finish(ids)
+                                    validationJob = launch {
+                                        val corrected = withContext(Dispatchers.IO) {
+                                            val updates = HashMap<Long, DeviceSong>()
+                                            val byId = snapshot.songs.associateBy(DeviceSong::id)
+                                            val ids = byId.keys
+                                            for ((index, verification) in snapshot.pending.sortedByDescending { it.row.indexed.dateAdded }.withIndex()) {
+                                                ensureActive()
+                                                val initial = byId.getValue(verification.row.indexed.id)
+                                                catalogWorkGate.step(CatalogBackgroundWork.Metadata) {
+                                                    val tags = if (verification.displayTags) snapshot.tags.read(verification.row) else null
+                                                    val corrected = verification.apply(initial, tags, null, metadataLabels)
+                                                    val embedded = if (corrected.isCompilation) true else
+                                                        verification.compilation?.let(snapshot.compilations::read)
+                                                    val displayed = verification.apply(initial, tags, embedded, metadataLabels)
+                                                    if (initial != displayed) updates[displayed.id] = displayed
+                                                    if (index % 24 == 23) {
+                                                        snapshot.tags.finish(ids)
+                                                        snapshot.compilations.finish(ids)
+                                                    }
+                                                }
+                                                catalogWorkGate.pace(CatalogBackgroundWork.Metadata)
+                                            }
+                                            catalogWorkGate.step(CatalogBackgroundWork.Metadata) {
+                                                snapshot.tags.finish(ids)
+                                                snapshot.compilations.finish(ids)
+                                                if (updates.isEmpty()) null else snapshot.albums.reconcile(snapshot.songs.map {
+                                                    updates[it.id] ?: it
+                                                }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, DeviceSong::title)))
+                                            }
                                         }
-                                        snapshot.tags.finish(ids)
-                                        if (updates.isEmpty()) null else snapshot.albums.reconcile(snapshot.songs.map {
-                                            updates[it.id] ?: it
-                                        }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, DeviceSong::title)))
+                                        // The validation is optional, not the authoritative first
+                                        // snapshot. Never replace a newer provider revision or
+                                        // publish its delayed correction inside a UI transition.
+                                        if (corrected != null && revision == mediaLibraryRevision) {
+                                            catalogWorkGate.await(CatalogBackgroundWork.Metadata)
+                                            if (revision == mediaLibraryRevision) publish(corrected)
+                                        }
                                     }
-                                    // A newer provider change gets its own pass; do not publish a
-                                    // completed background enrichment against an obsolete snapshot.
-                                    if (corrected != null && revision == mediaLibraryRevision) publish(corrected)
                                 }
                             } else playback.finishRestoreWait()
                         }
@@ -2556,6 +2670,40 @@ class MainActivity : ComponentActivity() {
                     val tabletSidebarDocked = tabletNavigation && tabletPlayerWindow && tabletWindowWidth >= 840.dp
                     val tabletSidebarMotion = remember { TabletSidebarMotion(initialExpanded = false) }
                     val tabletSidebarInset = { if (tabletSidebarDocked) tabletSidebarWidth * tabletSidebarMotion.contentInsetProgress else 0.dp }
+                    // Match destination geometry at settled endpoints, never an animation's intermediate size.
+                    val warmDockInset = if (tabletSidebarDocked && tabletSidebarOpen) tabletSidebarWidth else 0.dp
+                    val warmViewportWidth = (tabletWindowWidth - warmDockInset).coerceAtLeast(1.dp)
+                    val warmViewportHeight = phoneLandscapeViewportHeight()
+                    val detailPixels = largeArtworkDecodeSize(with(density) {
+                        albumDetailCoverSize(warmViewportWidth, warmViewportHeight, phoneLandscape || tabletPlayerWindow).roundToPx()
+                    })
+                    val detailOriginal = warmAlbums.firstOrNull()?.cover
+                        ?.takeIf { detailPixels <= 1536 && localCoverIndex.forAlbum(it)?.image == null }
+                        ?.let { DetailOriginalWarmTarget(it.albumArtworkTrackId, detailPixels) }
+                    val warmGridWidth = if (tabletContent) {
+                        val safe = WindowInsets.safeDrawing.asPaddingValues()
+                        val dir = androidx.compose.ui.platform.LocalLayoutDirection.current
+                        val start = safe.calculateStartPadding(dir)
+                        val end = safe.calculateEndPadding(dir)
+                        tabletForegroundGridTiles(tabletWindowWidth, warmViewportWidth, start,
+                            (start - warmDockInset).coerceAtLeast(0.dp), end, end).artwork
+                    } else phoneLandscapeAlbumTiles()?.artwork ?: ((warmViewportWidth - 36.dp - 11.dp) / 2f)
+                    val warmGridPixels = gridArtworkDecodeSize(with(density) { warmGridWidth.roundToPx() })
+                    val gridOriginals = if (selectedTab == "library" && libraryAlbumGrid && warmGridPixels in 1..1024)
+                        visibleLibraryAlbums.take(2).map { it.cover }
+                            .filter { localCoverIndex.forAlbum(it)?.image == null }
+                            .map { GridOriginalWarmTarget(it.id, it.dateAdded, warmGridPixels) }
+                    else emptyList()
+                    WarmNavigationEntries(uiLifecycle, mediaSnapshotRevision, warmAlbums, warmArtists, warmPlaylists,
+                        warmListImages, detailOriginal, gridOriginals) {
+                        hasAudioPermission && initialNavigationContentReady &&
+                            !audioAccess.showWelcome && !welcomeLeaving &&
+                            activeRoute == selectedTab && !searchPresent &&
+                            !chromeInMotion && !isPlayerExpanded && !isPlayerClosing &&
+                            !tabletSidebarMotion.running && tabletSidebarMotion.expanded == tabletSidebarOpen &&
+                            pendingAlbumPush == null && !latestTabPageState.value.isScrollInProgress &&
+                            routeMotion.frame.value.phase == io.github.neoruaa.glasmio.scaffold.GlasmioNavigationPhase.Idle
+                    }
                     LaunchedEffect(tabletNavigation) {
                         if (!tabletNavigation) {
                             tabletSidebarOpen = false
@@ -2626,12 +2774,7 @@ class MainActivity : ComponentActivity() {
                                             reducedAlbumRoutes = toggleAlbumRoute(reducedAlbumRoutes, route)
                                             libraryPreferences.edit { putStringSet("reduced_album_routes", reducedAlbumRoutes) }
                                         },
-                                        remove = {
-                                            removeLibrarySongs(ids.toSet())
-                                            pinnedAlbumRoutes = pinnedAlbumRoutes - route
-                                            libraryPreferences.edit { putStringSet("pinned_album_routes", pinnedAlbumRoutes) }
-                                            recordLibraryPin(libraryPreferences, route, route in pinnedAlbumRoutes)
-                                        },
+                                        remove = { removeAlbumFromLibrary(album) },
                                     )
                     }
                     val albumContextMenus = remember { AlbumContextMenuState() }
@@ -3556,6 +3699,7 @@ class MainActivity : ComponentActivity() {
                                                             addExplicitLibrarySongs(ids)
                                                             notifyLibraryAction(R.string.library_added)
                                                         },
+                                                        onRemoveAll = { removeLibrarySongs(ids.toSet()) },
                                                         row = { song -> DeviceSongRow(song, listMenuBackdrop,
                                                             onPlay = { playHubTrack(song, tracks) },
                                                             onAdd = addToLibrary, onRemove = removeFromLibrary, playlistDetailRow = true,
@@ -3618,6 +3762,7 @@ class MainActivity : ComponentActivity() {
                                                                 } else saveDiscoveryPlaylist(sourceRoute, title, trackIds)
                                                                 notifyLibraryAction(R.string.library_added)
                                                             },
+                                                            onRemoveAll = { removeLibrarySongs(trackIds.toSet()) },
                                                             row = { song -> DeviceSongRow(song, listMenuBackdrop,
                                                                 onPlay = { playFromSource(song, entry.tracks, source); markPlayed() },
                                                                 onAdd = addToLibrary, onRemove = removeFromLibrary, playlistDetailRow = true) },
@@ -3862,6 +4007,7 @@ class MainActivity : ComponentActivity() {
                                                             addExplicitLibrarySongs(tracks.map(DeviceSong::id))
                                                             notifyLibraryAction(R.string.library_added)
                                                         },
+                                                        onRemoveAll = { removeLibrarySongs(tracks.map(DeviceSong::id).toSet()) },
                                                         row = { song -> DeviceSongRow(song, listMenuBackdrop,
                                                             onPlay = { playFromSource(song, tracks, source) },
                                                             onAdd = addToLibrary, onRemove = removeFromLibrary,
@@ -3922,6 +4068,7 @@ class MainActivity : ComponentActivity() {
                                                             addExplicitLibrarySongs(tracks.map(DeviceSong::id))
                                                             notifyLibraryAction(R.string.library_added)
                                                         },
+                                                        onRemoveAll = { removeLibrarySongs(tracks.map(DeviceSong::id).toSet()) },
                                                         row = { song ->
                                                             DeviceSongRow(song, listMenuBackdrop,
                                                                 onPlay = {
@@ -4225,7 +4372,7 @@ class MainActivity : ComponentActivity() {
                                                                     savedIds = savedSongs.ids, modifier = Modifier.fillMaxSize(), avatar = artistAvatar,
                                                                     libraryGrid = display.grid, onOpen = openHubRoute, onPlay = playLibraryTracks,
                                                                     onFavorite = { toggleArtistFavorite(artistDetail.route) },
-                                                                    onAddAlbum = addAlbumToLibrary, mediaRevision = mediaSnapshotRevision, alertBackdrop = listMenuBackdrop,
+                                                                    onAddAlbum = addAlbumToLibrary, onRemoveAlbum = removeAlbumFromLibrary, mediaRevision = mediaSnapshotRevision, alertBackdrop = listMenuBackdrop,
                                                                            row = { song, tracks, chartHeight, chartDivider ->
                                                                         DeviceSongRow(song, listMenuBackdrop,
 
@@ -4257,7 +4404,9 @@ class MainActivity : ComponentActivity() {
                                                                         else albumMotionSurfaces[routeKey] = color
                                                                     },
                                                                     mediaRevision = mediaSnapshotRevision,
-                                                                    onAddAlbum = { addAlbumToLibrary(fullAlbum) },
+                                                                    onAddAlbum = { addAlbumToLibrary(fullAlbum) }, onRemoveAlbum = { removeAlbumFromLibrary(fullAlbum) },
+                                                                    artistLinks = remember(album, currentHubData.catalog) { albumArtistLinks(album, currentHubData.catalog) },
+                                                                    onOpenArtist = { openSongArtist(it, fromPlayer = false) },
                                                                     row = { song, tracks, position ->
                                                                         DeviceSongRow(song, listMenuBackdrop,
                                                                             onPlay = { playFromSource(song, tracks, PlaybackQueueSource(PlaybackSourceKind.Album, album.title, collectionRoute = album.route, libraryOrigin = libraryOnly)) }, onAdd = addToLibrary,
@@ -4323,7 +4472,10 @@ class MainActivity : ComponentActivity() {
                                 glassDarkness = null,
                             ) {
                             val source = LocalGlassBackdrop.current
-                            val miniSource = rememberTabletMiniBackdrop(source, tabletNavigation && !tabletSidebarDocked, tabletSidebarMotion)
+                            val phoneSharedChrome = if (!tabletNavigation && !tabletContent && source is LayerBackdrop)
+                                io.github.neoruaa.glasmio.glass.rememberSharedGlassBackdrop(source, source, renderScale = 1f)
+                            else source
+                            val miniSource = rememberTabletMiniBackdrop(if (miniAtRest) phoneSharedChrome else source, tabletNavigation && !tabletSidebarDocked, tabletSidebarMotion)
                             CompositionLocalProvider(
                                 LocalGlassSurfaceStyle provides StarsGlass.controlStyle,
                                 LocalGlassBackdrop provides source,
@@ -4375,7 +4527,7 @@ class MainActivity : ComponentActivity() {
                                         openPlaylist = { openSongPlaylist(it) },
                                         openCredits = { openSongCredits(it, fromPlayer = preview.player) },
                                         openArtist = { openSongArtist(it, fromPlayer = preview.player) },
-                                        destinations = resolveSongMenu, moveToTop = topAction))
+                                        destinations = if (preview.player) resolvePlaybackMenu else resolveBackgroundPlayerMenu, moveToTop = topAction))
                                 }
         val playerFluidBackdrop = rememberLayerBackdrop()
                                     var menuBaselineRowsPx by remember(currentSong?.id) { mutableIntStateOf(0) }
@@ -4484,7 +4636,10 @@ class MainActivity : ComponentActivity() {
                                     val largePlayerArtwork = rememberLargeAlbumArtwork(
                                         context, currentSong?.id, with(density) { minOf(fullWidth, fullHeight).roundToPx() },
                                         mediaSnapshotRevision, loadNow = isPlayerExpanded || isPlayerClosing,
-                                        preload = true,
+                                        preload = initialNavigationContentReady && !chromeInMotion &&
+                                            !searchPresent && !tabletSidebarMotion.running &&
+                                            !latestTabPageState.value.isScrollInProgress &&
+                                            uiLifecycle.currentStateFlow.collectAsState().value == Lifecycle.State.RESUMED,
                                     )
                                     val fullArtwork = sidecarVisual.poster ?: preferLargeArtwork(largePlayerArtwork.value, miniArtwork)
                                     val shapedArtwork by rememberShapePreservingArtwork(fullArtwork)
@@ -4693,6 +4848,7 @@ class MainActivity : ComponentActivity() {
                                             },
                                         )
                                     } else {
+                                        CompositionLocalProvider(LocalGlassBackdrop provides miniSource, LocalBlurBackdrop provides miniSource) {
                                         StarsBottomTabs(
                                             modifier = Modifier.align(Alignment.BottomCenter).starsAppTabLayer(blocked = playerSceneCapture)
                                                 .drawWithContent { if (!playerNavigationOccluded) drawContent() }
@@ -4706,6 +4862,7 @@ class MainActivity : ComponentActivity() {
                                             onExpand = { compactTarget = false },
                                             compactProgress = compactProgressState, compactSize = collapsedControlSize,
                                         )
+                                        }
                                     }
                                 }
                                     val sheetDrag = remember(fullHeight, density) {
@@ -4902,6 +5059,7 @@ class MainActivity : ComponentActivity() {
                                         // Measure the expanded foreground against its final viewport.
                                         // Shell bounds still drive the live glass, clip and hit region.
                                         // Keep the palette, lyrics and queue live inside this fixed host.
+                                        CompositionLocalProvider(io.github.neoruaa.glasmio.icons.LocalUseLicensedGlyphs provides true) {
                                         Box(Modifier.playerSheetViewport(fullWidth, fullHeight, center = landscape == null)) {
                                         if (lyricsVisible) Box(Modifier.align(Alignment.TopCenter)
                                             .then(if (tablet != null) Modifier.absoluteOffset {
@@ -4948,9 +5106,10 @@ class MainActivity : ComponentActivity() {
                                         @Composable fun RenderEditorialArtwork() {
                                             if (editorialPresent && (isPlayerExpanded || isPlayerClosing)) {
                                                 val tabletFrame = tablet?.editorialFrame(editorialAspect, staticManual = !dynamicEditorial)
-                                                val frameWidth = tabletFrame?.width ?: fullWidth
+                                                val pane = queueProgress()
+                                                val frameWidth = tabletFrame?.widthAt(pane) ?: fullWidth
                                                 val frameTop = tabletFrame?.top ?: 0.dp
-                                                val frameLeft = tabletFrame?.left(queueProgress()) ?: 0.dp
+                                                val frameLeft = tabletFrame?.left(pane) ?: 0.dp
                                                 if (tabletFrame != null && (editorialTarget || editorialFading)) TabletEditorialAmbient(
                                                     poster = shapedArtwork, frame = tabletFrame,
                                                     viewportWidth = fullWidth, viewportHeight = fullHeight,
@@ -4962,9 +5121,8 @@ class MainActivity : ComponentActivity() {
                                                 val editorialFrame = if (tablet != null)
                                                     Modifier.absoluteOffset(frameLeft, frameTop).requiredWidth(frameWidth)
                                                         .requiredHeight(fullHeight - frameTop).then(
-                                    if (tabletFrame?.staticFullBleed == true)
-                                        Modifier.tabletStaticArtworkSeam({ editorialReady.value }, { frameLeft > .5.dp })
-                                    else Modifier.tabletEditorialFeather { editorialReady.value })
+                                                            if (tabletFrame?.staticFullBleed == true) Modifier
+                                                            else Modifier.tabletEditorialFeather { editorialReady.value })
                                                     else Modifier.fillMaxSize()
                                                 EditorialArtworkSurface(
                                                     poster = shapedArtwork,
@@ -4983,7 +5141,10 @@ class MainActivity : ComponentActivity() {
                                                     cardSize = coverSize,
                                                     cardCorner = 12.dp * coverScale,
                                                     progress = { editorialReady.value },
-                                                    tabletGeometry = tabletFrame?.geometry(),
+                                                    tabletGeometry = tabletFrame?.geometry(pane),
+                                                    tabletPortrait = tabletPortrait != null,
+                                                    tabletStaticLeadingMargin = if (tabletFrame?.staticFullBleed == true)
+                                                        (frameLeft / (frameWidth * .10f)).coerceIn(0f, 1f) else null,
                                                     modifier = editorialFrame.graphicsLayer { alpha = editorialOpacity() },
                                                     artworkInteraction = Modifier.trackSwipeGesture(coverSwipe, queue,
                                                         coverSwipeEnabled && (editorialAtRest || editorialTarget), ::switchTrackFromMetadata)
@@ -5098,7 +5259,7 @@ class MainActivity : ComponentActivity() {
 
                                                     anchor = { open ->
                                                         StarsMoreButton(open, Modifier.size(portraitMetrics?.actionTouch ?: 34.dp), portraitMetrics?.moreSize ?: 36.dp, Color.White.copy(alpha = .8f),
-                                                            enabled = canOpenMenu, contentAlignment = Alignment.CenterEnd)
+                                                            enabled = canOpenMenu, contentAlignment = Alignment.CenterEnd, amll = true)
                                                     },
                                                 )
                                             }
@@ -5672,7 +5833,9 @@ class MainActivity : ComponentActivity() {
                                         }
                                         RenderOrdinaryArtwork()
                                         } // fixed full-player viewport; mini controls stay in shell coordinates
+                                        } // preserve approved player glyph fallback set
                                         CompositionLocalProvider(
+                                            io.github.neoruaa.glasmio.icons.LocalUseLicensedGlyphs provides true,
                                             LocalGlassColors provides miniMaterial.colors,
                                             LocalContentColor provides miniMaterial.colors.content,
                                         ) {
@@ -5711,8 +5874,8 @@ class MainActivity : ComponentActivity() {
                                                             heightOverride = 408.dp, menuWidth = SongMenuWidth,
                                                             anchorEnabled = miniEnabled && currentSong != null,
                                                             anchor = { click -> StarsMoreButton(click, Modifier.width(target).height(miniHeight),
-                                                                22.dp, miniMaterial.colors.content, miniEnabled && currentSong != null) },
-                                                            menuDestinations = resolveSongMenu,
+                                                                22.dp, miniMaterial.colors.content, miniEnabled && currentSong != null, amll = true) },
+                                                            menuDestinations = resolveBackgroundPlayerMenu,
                                                             onOpenAlbum = { openSongAlbum(it, fromPlayer = false) },
                                                             onOpenPlaylist = { openSongPlaylist(it) },
                                                             onOpenCredits = { openSongCredits(it, fromPlayer = false) },
@@ -5992,13 +6155,19 @@ private fun DeviceSongRow(
         remember(source) { SongRowMenuAnchor(source) }
     }
     val menuContext = androidx.compose.runtime.currentCompositionLocalContext
+    val rowDestinationResolver = LocalSongMenuDestinations.current
+    val collectionMenuDestinations = remember(rowDestinationResolver, playlistDetailRow, albumTrackNumber) {
+        if (playlistDetailRow || albumTrackNumber != null) {
+            { track: DeviceSong -> rowDestinationResolver(track).copy(artists = emptyList()) }
+        } else null
+    }
     val contextSource = remember(song.id) { ContextPreviewSource() }
     val openAlbumPreview = LocalOpenSongAlbum.current
     val openContextMenu: () -> Unit = {
         contextSource.songPreview(song, open = { openAlbumPreview(song) }, sourceArtSize = artSize,
             sourceInset = horizontalInset, trackNumber = albumTrackNumber)?.let { preview ->
             rowMenus?.open(SongRowMenuRequest(song, rowMenuAnchor, menuContext, menuBackdrop,
-                onAdd, onRemove, onRemovePlaylist, preview = preview))
+                onAdd, onRemove, onRemovePlaylist, preview = preview, destinations = collectionMenuDestinations))
         }
     }
     val collectionSearch = LocalLibrarySearchLayout.current
@@ -6007,7 +6176,7 @@ private fun DeviceSongRow(
             // Opening a menu does not submit a search or replace its result list.
             onMoreMenuOpening?.invoke()
             collectionSearch?.takeIf { it.active }?.dismissEditing()
-            rowMenus.open(SongRowMenuRequest(song, rowMenuAnchor, menuContext, menuBackdrop, onAdd, onRemove, onRemovePlaylist))
+            rowMenus.open(SongRowMenuRequest(song, rowMenuAnchor, menuContext, menuBackdrop, onAdd, onRemove, onRemovePlaylist, destinations = collectionMenuDestinations))
         }
     }
     val sides = if (browseShelfRow) PhoneLandscapeSideInsets(0.dp, 0.dp) else if (artistChartHeight != null) PhoneLandscapeSideInsets(0.dp, 0.dp)

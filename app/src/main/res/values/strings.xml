@@ -1,4 +1,6 @@
 <resources>
+    <!-- Language of this UI resource set, not the device region. -->
+    <string name="lyric_translation_language_tag">en</string>
     <string name="tablet_sidebar_open">Show Sidebar</string>
     <string name="tablet_sidebar_close">Hide Sidebar</string>
     <string name="media_notification_channel">Music playback</string>
@@ -420,4 +422,11 @@
     <string name="dynamic_artwork_title">Animated Artwork</string>
     <string name="artwork_folder_remove">Remove Folder</string>
     <string name="artwork_folder_remove_confirm">Stop loading artwork from “%1$s”? The original files will not be deleted.</string>
+    <string name="settings_about">About</string>
+    <string name="settings_about_version">Version %1$s</string>
+    <string name="settings_about_tagline">Music, in focus.</string>
+    <string name="settings_about_project">Project on GitHub</string>
+    <string name="settings_about_acknowledgments">Acknowledgments</string>
+    <string name="settings_about_credit_note">Thanks to these projects and the Glasmio contributors. Third-party components retain their respective licenses.</string>
+    <string name="settings_about_link_failed">Unable to open the link.</string>
 </resources>

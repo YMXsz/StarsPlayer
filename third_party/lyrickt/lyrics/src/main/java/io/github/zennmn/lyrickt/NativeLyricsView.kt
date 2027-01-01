@@ -955,9 +955,10 @@ open class NativeLyricsView @JvmOverloads constructor(
         this.translation = translation
         this.pronunciation = pronunciation
         var changed = false
+        val reflowClock = if (animatePronunciationReflow) LyricInkView.AnnotationReflowClock() else null
         for (i in 0 until childCount) {
             val view = getChildAt(i) as? LyricInkView ?: continue
-            if (view.setAnnotations(translation, pronunciation, animatePronunciationReflow && isInViewport(view))) changed = true
+            if (view.setAnnotations(translation, pronunciation, animatePronunciationReflow && isInViewport(view), reflowClock)) changed = true
         }
         if (!changed) return
         if (timing != null && timing != "None" && animate && !touched && isLaidOut) {

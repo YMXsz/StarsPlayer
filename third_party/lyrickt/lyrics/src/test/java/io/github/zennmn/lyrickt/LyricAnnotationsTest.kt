@@ -168,7 +168,7 @@ class LyricAnnotationsTest {
     }
 
     @Test
-    fun translationStaysAtThirtyPercentWhileIndependentReadingFollowsTheMainVoice() {
+    fun translationFocusBrightensWithoutSweepWhileIndependentReadingFollowsTheMainVoice() {
         Robolectric.buildActivity(Activity::class.java).setup().use { host ->
             val line = LyricLine(
                 1_000L,
@@ -196,7 +196,12 @@ class LyricAnnotationsTest {
             assertEquals(listOf("main", "reading", "translation"), row.annotationBlocks().map { it.first })
             assertTrue(row.peakFor(frame, "main") >= 248)
             assertTrue(row.peakFor(frame, "reading") >= 248)
-            assertTrue(row.peakFor(frame, "translation") in 74..79)
+            assertTrue(row.peakFor(frame, "translation") in 100..104)
+            val early = row.frame(1_000L)
+            assertTrue(row.peakFor(early, "translation") in 100..104)
+            row.setLinePresentation(emphasized = false, snap = true, now = SystemClock.uptimeMillis())
+            val inactive = row.frame(2_000L)
+            assertTrue(row.peakFor(inactive, "translation") in 74..79)
         }
     }
 

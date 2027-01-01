@@ -64,7 +64,11 @@ internal object StarsToolbarMotion {
 
     fun swell(from: StarsToolbarActions, to: StarsToolbarActions, progress: Float): Float =
         if (from.count == 0 || to.count == 0 || from == to || progress <= 0f || progress >= 1f) 1f
-        else 1f + StarsGlass.actionSwell * sin(PI * progress).toFloat()
+        else {
+            // Zero velocity at both endpoints; no sudden change when a route starts or settles.
+            val pulse = sin(PI * progress).toFloat()
+            1f + StarsGlass.actionSwell * pulse * pulse
+        }
 
     fun separation(from: StarsToolbarActions, to: StarsToolbarActions, progress: Float): Float =
         mix(bit(from.separated), bit(to.separated), ease(.16f, .79f, progress))
@@ -83,6 +87,18 @@ internal object StarsToolbarMotion {
         presence(from.count != 0, to.count != 0, progress)
 
     fun presence(from: Boolean, to: Boolean, progress: Float) = mix(bit(from), bit(to), move(progress))
+    // Reference: the entering face shrinks from about 58px to 52px.
+    // Exit has no independent lift: the retained press spring owns any enlargement.
+    const val EnterButtonScale = 1.12f
+    fun buttonScale(entering: Boolean, presence: Float): Float =
+        if (entering) mix(EnterButtonScale, 1f, presence.coerceIn(0f, 1f)) else 1f
+    fun visibilityBlur(presence: Float): Float = 1f - presence.coerceIn(0f, 1f)
+    fun glyphBlur(from: StarsToolbarActions, to: StarsToolbarActions, progress: Float): Float =
+        when {
+            from == to -> 0f
+            from.count == 0 || to.count == 0 -> visibilityBlur(present(from, to, progress))
+            else -> blur(progress)
+        }
     fun move(progress: Float) = ease(.0f, 1f, progress)
 
     private fun bit(value: Boolean) = if (value) 1f else 0f

@@ -173,7 +173,7 @@ internal fun QueueToggle(queue: PlaybackQueue, open: Boolean, idle: Boolean, ena
             }
             Box(Modifier.offset(x = 17.dp * controlScale, y = (-16).dp * controlScale).size(18.dp * controlScale)
                 .background(Color.White.copy(alpha = .10f), CircleShape), contentAlignment = Alignment.Center) {
-                SfIcon(symbol, contentDescription = stringResource(label), tint = Color.White,
+                AmllPlaybackIcon(symbol, contentDescription = stringResource(label), tint = Color.White,
                     size = (if (badge == QueueModeBadge.Autoplay) 12.dp else 11.dp) * controlScale, weight = FontWeight.Bold)
             }
         }
@@ -195,7 +195,7 @@ internal fun PlayerPanelToggle(
             .graphicsLayer { if (open) compositingStrategy = CompositingStrategy.Offscreen }
             .background(if (open) fill else Color.Transparent, CircleShape),
             contentAlignment = Alignment.Center) {
-            SfIcon(symbol, contentDescription = description,
+            AmllPlaybackIcon(symbol, contentDescription = description,
                 // Punch the selected symbol through its disc to reveal the exact
                 // player background beneath it, including an animating album gradient.
                 modifier = if (open) Modifier.symbolCutout() else Modifier,
@@ -765,7 +765,7 @@ internal fun PlayerQueue(
                         Row(Modifier.fillMaxWidth().height(rowHeight).clickable(enabled) { onAddSongs() }.padding(horizontal = sideInset),
                             verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(artworkSize).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = .15f)), contentAlignment = Alignment.Center) {
-                                SfIcon("plus", contentDescription = null, size = 18.dp, tint = Color.White, weight = FontWeight.SemiBold)
+                                AmllPlaybackIcon("plus", contentDescription = null, size = 18.dp, tint = Color.White, weight = FontWeight.SemiBold)
                             }
                             Spacer(Modifier.width(artworkGap))
                             Text(stringResource(R.string.queue_add_songs), color = Color.White, fontSize = if (tabletPane) 16.sp else 14.sp, lineHeight = if (tabletPane) 22.sp else 18.sp)
@@ -812,7 +812,7 @@ internal fun PlayerQueue(
                         horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        SfIcon("repeat", contentDescription = null, size = 16.dp, tint = secondary)
+                        AmllPlaybackIcon("repeat", contentDescription = null, size = 16.dp, tint = secondary)
                         Text(pluralStringResource(R.plurals.queue_repeating_songs, repeatCycleSize, repeatCycleSize),
                             color = secondary, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center)
@@ -1010,8 +1010,10 @@ private fun QueueModes(
 internal const val PlaybackShuffleSymbol = "shuffle"
 
 @Composable
-internal fun PlaybackShuffleGlyph(modifier: Modifier = Modifier, tint: Color = Color.White) {
-    SfIcon(PlaybackShuffleSymbol, contentDescription = null, modifier = modifier, tint = tint,
+internal fun PlaybackShuffleGlyph(modifier: Modifier = Modifier, tint: Color = Color.White, amll: Boolean = false) {
+    if (amll) AmllPlaybackIcon(PlaybackShuffleSymbol, contentDescription = null, modifier = modifier, tint = tint,
+        size = 17.dp, weight = FontWeight.Bold)
+    else SfIcon(PlaybackShuffleSymbol, contentDescription = null, modifier = modifier, tint = tint,
         size = 17.dp, weight = FontWeight.Bold)
 }
 
@@ -1052,9 +1054,9 @@ private fun RowScope.ModeButton(
         .then(if (canClick) Modifier.clickable(interactionSource = null, indication = null, onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center) {
         if (symbol == PlaybackShuffleSymbol) {
-            PlaybackShuffleGlyph(modifier = symbolModifier)
+            PlaybackShuffleGlyph(modifier = symbolModifier, amll = true)
         } else if (symbol != null) {
-            SfIcon(symbol, contentDescription = null, modifier = symbolModifier, tint = Color.White,
+            AmllPlaybackIcon(symbol, contentDescription = null, modifier = symbolModifier, tint = Color.White,
                 size = if (symbol == "infinity") 21.dp else 17.dp, weight = FontWeight.Bold)
         } else {
             SongTransitionGlyph(transitionStyle,

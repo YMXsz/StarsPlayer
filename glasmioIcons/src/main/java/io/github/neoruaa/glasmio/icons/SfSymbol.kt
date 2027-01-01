@@ -115,6 +115,9 @@ private fun rememberSfGlyphCoverage(typeface: Typeface?): SfGlyphCoverage? = rem
 
 val LocalSfToolbarSymbols = staticCompositionLocalOf { false }
 
+/** Preserve the approved player fallbacks independently of the general icon set. */
+val LocalUseLicensedGlyphs = staticCompositionLocalOf { false }
+
 /**
  * Renders an SF symbol with [size] as its layout slot and [fontSize] as its typographic size.
  * [inkHeight] normalizes measured glyph height before optional slot fitting.
@@ -210,9 +213,11 @@ private fun SfIconContent(
             }
         }
     }
-    val glyphState = rememberSfComposeGlyph(systemName, iconWeight, features)
+    val useLicensed = LocalUseLicensedGlyphs.current
+    val licensedVector = if (useLicensed) rememberLicensedGlyph(systemName, iconWeight) else null
+    val glyphState = if (useLicensed) SfComposeGlyphState(null, false) else rememberSfComposeGlyph(systemName, iconWeight, features)
     val vector = glyphState.glyph
-    if (vector == null && nativeGlyph == null) {
+    if (licensedVector == null && vector == null && nativeGlyph == null) {
         if (glyphState.loading) {
             Box(modifier.size(size).clearAndSetSemantics {
                 if (contentDescription != null) this.contentDescription = contentDescription
@@ -226,7 +231,9 @@ private fun SfIconContent(
     val iconModifier = modifier.size(size).clearAndSetSemantics {
         if (contentDescription != null) this.contentDescription = contentDescription
     }.then(if (mirrorInLayout) Modifier.scale(-1f, 1f) else Modifier)
-    if (vector != null) {
+    if (licensedVector != null) {
+        LicensedIcon(licensedVector, iconModifier, tint, requestedSize, requestedInkHeight, features, fitToSlot)
+    } else if (vector != null) {
         SfComposeIcon(
             vector, iconModifier, tint, size, requestedSize, requestedInkHeight,
             fitToSlot, nativeGlyph?.bounds,

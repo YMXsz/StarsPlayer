@@ -688,13 +688,14 @@ internal fun SharedActiveSearchField(
             val closeGlass = Modifier.align(Alignment.CenterEnd).size(fieldHeight).graphicsLayer {
                     val reveal = ((morph() - .32f) / .68f).coerceIn(0f, 1f)
                     alpha = reveal
-                    scaleX = .78f + .22f * reveal
+                    scaleX = StarsToolbarMotion.buttonScale(open, reveal)
                     scaleY = scaleX
                     translationX = (if (rtl) -1 else 1) * 10.dp.toPx() * (1f - reveal)
                 }.testTag("active-search-close")
+            val closeBlurEffects = rememberToolbarGlyphBlurEffects()
             val closeGlyph: @Composable () -> Unit = {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    SearchGlyph(SearchIcon.Close, textColor, 23.dp, stringResource(R.string.hub_close_search))
+                    Box(Modifier.toolbarGlyphBlur(closeBlurEffects) { StarsToolbarMotion.visibilityBlur(((morph() - .32f) / .68f).coerceIn(0f, 1f)) }) { SearchGlyph(SearchIcon.Close, textColor, 23.dp, stringResource(R.string.hub_close_search)) }
                 }
             }
             if (flatHeader) Box(closeGlass.staticSearchGlass(panel, textColor, GlasmioTheme.colors.isDark)

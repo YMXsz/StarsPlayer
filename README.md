@@ -10,11 +10,20 @@
 
 `Android 12+` · `Kotlin` · `Jetpack Compose` · `0.1.0-beta.1`
 
-[English](README.en.md) · [功能](#功能) · [界面预览](#界面预览) · [构建](#构建)
+[English](README.en.md) · [下载](#下载) · [功能](#功能) · [界面预览](#界面预览) · [构建](#构建)
 
 </div>
 
-> 当前处于 Beta 开发阶段，尚未正式发布。Stars Player 是独立项目，不隶属于 Apple，也不是 Apple Music 的客户端。
+> 当前为 Beta 公开测试阶段，尚未达到正式稳定版。Stars Player 是独立项目，不隶属于 Apple，也不是 Apple Music 的客户端。
+
+## 下载
+
+**[下载 Stars Player 0.1.0-beta.1](https://github.com/YMXsz/StarsPlayer/releases/tag/v0.1.0-beta.1)**
+
+- Android 12（API 31）及以上。
+- 大多数安卓手机和平板选择 `arm64-v8a`；不确定设备架构时选择 `universal`。
+- 其余架构版本适用于相应设备或模拟器。仅发布普通包名 `mx.starsplayer.music`。
+- 这是首个公开测试版，个别机型可能存在显示、性能或兼容性问题。欢迎通过 [Issues](https://github.com/YMXsz/StarsPlayer/issues) 反馈，附上设备、系统版本、复现步骤和截图（请勿附上私人信息）。
 
 ## 界面预览
 
@@ -61,19 +70,19 @@
 - Java 25 Gradle daemon（项目附带 Gradle Wrapper 和 JVM 工具链配置）
 - 运行设备：Android 12（API 31）及以上
 
-在项目根目录构建普通版本：
+在项目根目录构建 Release（同时生成 Apple 包名兼容版）：
 
 ```powershell
 .\gradlew.bat :app:assembleRelease
 ```
 
-构建两种应用包变体：
+也可使用汇总任务构建：
 
 ```powershell
 .\gradlew.bat assembleBothRelease
 ```
 
-普通版本为 `mx.starsplayer.music`；另一个包名兼容变体为 `com.apple.android.music`，二者共享应用源代码。双版本 APK 汇总于 `build/outputs/apk/bothRelease`，签名配置需由开发者单独设置。请注意包名兼容变体可能与设备上的同包名应用冲突。
+普通版本为 `mx.starsplayer.music`；另一个包名兼容变体为 `com.apple.android.music`，二者是同一个 app 模块的产品变体，共享应用源代码。普通版保留 arm64-v8a、armeabi-v7a、x86_64、x86 及通用 APK，Apple 版仅生成 arm64-v8a APK。双版本 APK 汇总于 `build/outputs/apk/bothRelease`，签名配置需由开发者单独设置。请注意包名兼容变体可能与设备上的同包名应用冲突。
 
 运行主要模块的单元测试：
 
@@ -85,8 +94,7 @@
 
 | 模块 | 职责 |
 | --- | --- |
-| `app` | 音乐资料库、播放器、播放服务、应用界面与数据处理 |
-| `appApple` | 共享源码的应用包名兼容变体 |
+| `app` | 音乐资料库、播放器、播放服务、应用界面与数据处理；包含 standard 与 apple 两个构建变体 |
 | `third_party/lyrickt/lyrics` | 原生 TTML 解析、逐字歌词排版、渲染及动画 |
 | `glasmioUi` / `glasmioIcons` / `glasmioGlass` | 玻璃材质、交互组件和图标 |
 | `docs` | 架构、性能优化、歌词组件和实现记录 |
@@ -98,9 +106,10 @@
 - [AndroidX Media3](https://github.com/androidx/media) — Android 媒体播放基础。
 - [LyricKt](https://github.com/Zennmn/LyricKt) — Kotlin 原生逐字歌词组件。
 - [AMLL](https://github.com/amll-dev/applemusic-like-lyrics) 与 [MelismaKit](https://github.com/kmgcc/melismakit) — 歌词相关渲染、动画和布局实现的参考及适配，具体范围见 [第三方声明](third_party/lyrickt/THIRD_PARTY_NOTICES.md)。
-- Glasmio — 玻璃材质及 UI 组件。
+- [Glasmio](https://github.com/NEORUAA/Glasmio) 与 [SFCompose](https://github.com/Nevodev/SFCompose) — 玻璃材质、UI 及符号渲染。
+- [Lyricify Backgrounds](https://github.com/WXRIW/Lyricify-Backgrounds)、[Pear Wall](https://github.com/Nevodev/Pear-Wall) — 动态背景参考与适配。
 
-第三方组件与资源遵循各自的许可及声明。请参阅组件目录、[LyricKt 许可证](third_party/lyrickt/LICENSE) 和应用资源中的许可文件。本仓库的说明不授予 Stars Player 自身代码额外的开源许可。
+本项目源码采用 [GNU AGPL-3.0-only](LICENSE) 许可证。第三方组件与资源遵循各自许可，详见 [LyricKt 许可证](third_party/lyrickt/LICENSE)、[第三方声明](third_party/lyrickt/THIRD_PARTY_NOTICES.md) 及[完整第三方声明](THIRD_PARTY_NOTICES.md)。项目许可证不授予 Apple 或其他第三方图标、商标及视觉资源的独立授权。
 
 ---
 

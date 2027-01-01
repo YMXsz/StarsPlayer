@@ -178,6 +178,7 @@ class CrossWindowBackdrop(
     private val renderScale: Float = 1f,
     private val captureHeight: Dp? = null,
     private val sourceFrame: State<Int>? = null,
+    private val captureFromTop: Boolean = false,
 ) : Backdrop {
 
     private val sourceToGlass = Matrix()
@@ -204,13 +205,13 @@ class CrossWindowBackdrop(
             (sourceFrame ?: backdropSourceFrames[source])?.value
         } else null
         val sourceSize = source.graphicsLayer.size
-        val captureTop = captureHeight?.let {
-            (sourceSize.height - with(density) { it.roundToPx() }).coerceAtLeast(0)
-        } ?: 0
+        val captureHeightPx = captureHeight?.let { with(density) { it.roundToPx() }.coerceIn(0, sourceSize.height) }
+            ?: sourceSize.height
+        val captureTop = if (captureFromTop) 0 else sourceSize.height - captureHeightPx
         val layer = rasterized?.also { cached ->
             val bufferSize = IntSize(
                 ceil(sourceSize.width * renderScale).toInt(),
-                ceil((sourceSize.height - captureTop) * renderScale).toInt(),
+                ceil(captureHeightPx * renderScale).toInt(),
             )
             if (bufferSize.width <= 0 || bufferSize.height <= 0) return
             val slot = detachedSlot?.takeIf { crossWindow && drawContext.canvas.nativeCanvas.isHardwareAccelerated }
@@ -357,11 +358,11 @@ fun rememberRasterizedBackdrop(source: LayerBackdrop, enabled: Boolean = true): 
  * Only sampled pixels use half resolution; text, glass outlines and highlights stay native.
  */
 @Composable
-fun rememberSharedGlassBackdrop(base: Backdrop, source: LayerBackdrop): Backdrop {
+fun rememberSharedGlassBackdrop(base: Backdrop, source: LayerBackdrop, renderScale: Float = 0.5f): Backdrop {
     val full = rememberGraphicsLayer()
     val bottom = rememberGraphicsLayer()
-    return remember(base, source, full, bottom) {
-        SharedGlassBackdrop(base, source, full, bottom)
+    return remember(base, source, full, bottom, renderScale) {
+        SharedGlassBackdrop(base, source, full, bottom, renderScale = renderScale)
     }
 }
 
@@ -401,6 +402,16 @@ internal fun Backdrop.observeDetachedSharedBackdrop(
 internal fun Backdrop.hasDeferredSharedCapture(): Boolean =
     this is SharedGlassBackdrop && hasDeferredCapture
 
+/** Reuse one real-size top strip for the small resident toolbar lenses. The
+ * default window source still owns dialogs, dynamic player and full-page sampling. */
+@Composable
+fun rememberSharedToolbarBackdrop(source: LayerBackdrop): Backdrop {
+    val top = rememberGraphicsLayer()
+    return remember(source, top) {
+        CrossWindowBackdrop(source, top, renderScale = 1f, captureHeight = 200.dp, captureFromTop = true)
+    }
+}
+
 /** A morph records in root coordinates, but only needs pixels inside its capture viewport. */
 interface ViewportBackdrop : Backdrop {
     fun DrawScope.drawViewport(density: Density, coordinates: LayoutCoordinates, viewport: Rect)
@@ -424,12 +435,13 @@ private class SharedGlassBackdrop(
     private val detachedCapture: DetachedSharedBackdrop? = null,
     private val deferredCapture: DeferredDetachedCapture? = null,
     private val liveFallback: SharedGlassBackdrop? = null,
+    private val renderScale: Float = 0.5f,
 ) : ViewportBackdrop {
-    private val full: CrossWindowBackdrop = liveFallback?.full ?: CrossWindowBackdrop(source, fullRaster, renderScale = 0.5f).apply {
+    private val full: CrossWindowBackdrop = liveFallback?.full ?: CrossWindowBackdrop(source, fullRaster, renderScale = renderScale).apply {
         detachedSlot = detachedCapture?.full
     }
     private val bottom: CrossWindowBackdrop = liveFallback?.bottom ?: CrossWindowBackdrop(
-        source, bottomRaster, renderScale = 0.5f, captureHeight = BottomCaptureHeight,
+        source, bottomRaster, renderScale = renderScale, captureHeight = BottomCaptureHeight,
     ).apply {
         detachedSlot = detachedCapture?.bottom
     }
@@ -438,10 +450,10 @@ private class SharedGlassBackdrop(
         fullLayer: GraphicsLayer,
         bottomLayer: GraphicsLayer,
         capture: DetachedSharedBackdrop,
-    ): SharedGlassBackdrop = SharedGlassBackdrop(base, source, fullLayer, bottomLayer, capture)
+    ): SharedGlassBackdrop = SharedGlassBackdrop(base, source, fullLayer, bottomLayer, capture, renderScale = renderScale)
 
     fun withDeferredCapture(activation: DeferredDetachedCapture): Backdrop =
-        SharedGlassBackdrop(base, source, null, null, deferredCapture = activation, liveFallback = this)
+        SharedGlassBackdrop(base, source, null, null, deferredCapture = activation, liveFallback = this, renderScale = renderScale)
 
     val hasDeferredCapture: Boolean get() = deferredCapture != null
 

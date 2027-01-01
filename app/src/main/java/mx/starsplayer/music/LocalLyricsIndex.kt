@@ -30,10 +30,13 @@ internal data class IndexedAudio(
 
 internal data class LyricFileStamp(val absolutePath: String, val modified: Long, val bytes: Long)
 
+internal fun lyricIndexLanguagePrefix(language: String): String = "ttml-v4:$language:"
+
 internal fun lyricSourceFingerprint(
     audio: IndexedAudio?,
     audioFile: LyricFileStamp?,
     sidecars: List<LyricFileStamp>,
+    preferredLanguage: String = "zh-Hans",
 ): String {
     val hash = MessageDigest.getInstance("SHA-256")
     fun part(value: String) {
@@ -47,13 +50,14 @@ internal fun lyricSourceFingerprint(
         part((file?.bytes ?: 0L).toString())
     }
     // Invalidate derived text when the parser or index normalization changes.
-    part("lrc-display-v2")
+    val languagePrefix = lyricIndexLanguagePrefix(preferredLanguage)
+    part(languagePrefix)
     part((audio?.modified ?: 0L).toString())
     part((audio?.bytes ?: 0L).toString())
     part((audio?.generation ?: 0L).toString())
     addFile(audioFile)
     sidecars.forEach(::addFile)
-    return hash.digest().joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
+    return languagePrefix + hash.digest().joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
 }
 
 internal fun foldLyricSearch(text: String): String = buildString(text.length) {
@@ -81,10 +85,13 @@ internal class LocalLyricsIndex(private val context: Context) : AutoCloseable {
     /** Original parsed content, including timestamps, for a dedicated viewer or playback. */
     suspend fun loadDocument(song: DeviceSong): LyricSong? = findPlayerLyricsDocument(context, song)
 
-    suspend fun refresh(songs: List<DeviceSong>) = refreshLock.withLock {
+    suspend fun refresh(
+        songs: List<DeviceSong>, gate: CatalogBackgroundWorkGate? = null,
+        preferredLanguage: String = context.getString(R.string.lyric_translation_language_tag),
+    ) = refreshLock.withLock {
         mutableStatus.value = mutableStatus.value.copy(refreshing = true)
         try {
-            withContext(Dispatchers.IO) { refreshCache(songs) }
+            withContext(Dispatchers.IO) { refreshCache(songs, gate, preferredLanguage) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -94,27 +101,34 @@ internal class LocalLyricsIndex(private val context: Context) : AutoCloseable {
         }
     }
 
-    private suspend fun refreshCache(songs: List<DeviceSong>) {
-        val db = database.writableDatabase
+    private suspend fun <T> indexStep(gate: CatalogBackgroundWorkGate?, action: suspend () -> T): T =
+        if (gate != null) gate.step(CatalogBackgroundWork.Lyrics, action) else action()
+
+    private suspend fun refreshCache(songs: List<DeviceSong>, gate: CatalogBackgroundWorkGate?, preferredLanguage: String) {
+        val db = indexStep(gate) { database.writableDatabase }
         val stamps = mutableMapOf<Long, String>()
-        db.query("lyrics", arrayOf("song_id", "signature"), null, null, null, null, null).use { cursor ->
-            while (cursor.moveToNext()) {
-                currentCoroutineContext().ensureActive()
-                stamps[cursor.getLong(0)] = cursor.getString(1)
+        indexStep(gate) {
+            db.query("lyrics", arrayOf("song_id", "signature"), null, null, null, null, null).use { cursor ->
+                while (cursor.moveToNext()) {
+                    currentCoroutineContext().ensureActive()
+                    stamps[cursor.getLong(0)] = cursor.getString(1)
+                }
             }
         }
         val ids = songs.mapTo(HashSet(songs.size)) { it.id }
         val removed = stamps.keys.filterNot(ids::contains)
         if (removed.isNotEmpty()) {
-            db.transaction {
-                removed.chunked(400).forEach { batch ->
-                    db.delete("lyrics", "song_id IN (" + batch.joinToString(",") { "?" } + ")", batch.map(Long::toString).toTypedArray())
+            indexStep(gate) {
+                db.transaction {
+                    removed.chunked(400).forEach { batch ->
+                        db.delete("lyrics", "song_id IN (" + batch.joinToString(",") { "?" } + ")", batch.map(Long::toString).toTypedArray())
+                    }
                 }
+                changed()
             }
-            changed()
         }
         if (songs.isEmpty()) return
-        val sources = readAudioSources(ids)
+        val sources = indexStep(gate) { readAudioSources(ids) }
         val neighbors = SearchLyricNeighbors()
         val pending = ArrayList<ContentValues>(24)
         var lastFlush = android.os.SystemClock.elapsedRealtime()
@@ -132,34 +146,38 @@ internal class LocalLyricsIndex(private val context: Context) : AutoCloseable {
         for (song in songs.sortedByDescending(DeviceSong::dateAdded)) {
             currentCoroutineContext().ensureActive()
             val source = sources[song.id] ?: continue
-            val sidecars = source.file?.let { sameFolderLyricFiles(it, neighbors) }.orEmpty()
-            val signature = lyricSourceFingerprint(source, source.file?.stamp(), sidecars.map(File::stamp))
-            if (stamps[song.id] == signature) continue
-            val document = findPlayerLyricsDocument(context, song, indexedSidecars = sidecars)
-            // Keep the searchable snapshot below Android's cursor-row limits.
-            val lines = document?.let(::searchableLyricLines).orEmpty()
-            val body = buildString {
-                for (line in lines) {
-                    val available = 500_000 - length
-                    if (available <= 0) break
-                    if (isNotEmpty()) append('\n')
-                    if (line.length >= available) {
-                        val end = available.coerceAtMost(line.length)
-                        append(line, 0, if (end < line.length && line[end].isLowSurrogate()) end - 1 else end)
-                        break
+            val needsPacing = indexStep(gate) {
+                val sidecars = source.file?.let { sameFolderLyricFiles(it, neighbors) }.orEmpty()
+                val signature = lyricSourceFingerprint(source, source.file?.stamp(), sidecars.map(File::stamp), preferredLanguage)
+                if (stamps[song.id] == signature) return@indexStep false
+                val document = findPlayerLyricsDocument(context, song, indexedSidecars = sidecars, preferredLanguage = preferredLanguage)
+                // Keep the searchable snapshot below Android's cursor-row limits.
+                val lines = document?.let(::searchableLyricLines).orEmpty()
+                val body = buildString {
+                    for (line in lines) {
+                        val available = 500_000 - length
+                        if (available <= 0) break
+                        if (isNotEmpty()) append('\n')
+                        if (line.length >= available) {
+                            val end = available.coerceAtMost(line.length)
+                            append(line, 0, if (end < line.length && line[end].isLowSurrogate()) end - 1 else end)
+                            break
+                        }
+                        append(line)
                     }
-                    append(line)
                 }
+                pending += ContentValues(4).apply {
+                    put("song_id", song.id)
+                    put("signature", signature)
+                    put("body", body)
+                    put("folded", foldLyricSearch(body))
+                }
+                if (pending.size >= 24 || android.os.SystemClock.elapsedRealtime() - lastFlush >= 550L) flush()
+                true
             }
-            pending += ContentValues(4).apply {
-                put("song_id", song.id)
-                put("signature", signature)
-                put("body", body)
-                put("folded", foldLyricSearch(body))
-            }
-            if (pending.size >= 24 || android.os.SystemClock.elapsedRealtime() - lastFlush >= 550L) flush()
+            if (needsPacing) gate?.pace(CatalogBackgroundWork.Lyrics)
         }
-        flush()
+        indexStep(gate) { flush() }
     }
 
     private fun changed() {
@@ -193,8 +211,12 @@ internal class LocalLyricsIndex(private val context: Context) : AutoCloseable {
         try {
             val db = database.readableDatabase
             val results = LinkedHashMap<Long, String>()
-            val where = terms.joinToString(" AND ") { "instr(folded, ?) > 0" }
-            db.query("lyrics", arrayOf("song_id", "body"), where, terms.toTypedArray(), null, null, null).use { cursor ->
+            // During a locale change the index refresh is incremental. Never show
+            // stale translation excerpts from the previous UI language.
+            val languagePrefix = lyricIndexLanguagePrefix(context.getString(R.string.lyric_translation_language_tag))
+            val where = "signature LIKE ? AND " + terms.joinToString(" AND ") { "instr(folded, ?) > 0" }
+            val args = (listOf(languagePrefix + "%") + terms).toTypedArray()
+            db.query("lyrics", arrayOf("song_id", "body"), where, args, null, null, null).use { cursor ->
                 while (cursor.moveToNext()) {
                     currentCoroutineContext().ensureActive()
                     val id = cursor.getLong(0)

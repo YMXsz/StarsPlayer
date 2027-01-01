@@ -128,8 +128,10 @@ internal fun StarsMoreButton(
     tint: Color,
     enabled: Boolean = true,
     contentAlignment: Alignment = Alignment.Center,
+    amll: Boolean = false,
 ) = StarsActionButton(onClick, modifier, enabled, feedback = false, role = null, contentAlignment = contentAlignment) {
-    StarsButtonGlyph(StarsButtonIcon.More, stringResource(R.string.player_more), size, tint)
+    if (amll) AmllPlaybackIcon("ellipsis", stringResource(R.string.player_more), size = size, tint = tint, visibleScale = 15.04f / 28f)
+    else StarsButtonGlyph(StarsButtonIcon.More, stringResource(R.string.player_more), size, tint)
 }
 
 @Composable

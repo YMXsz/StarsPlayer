@@ -35,6 +35,16 @@ private fun loadLargeArtwork(context: Context, key: LargeArtworkKey): Bitmap? {
     return decodeEmbeddedArtwork(context, key.songId, key.target)?.also { largeArtworkCache.put(key, it) }
 }
 
+/** Idle warm uses the exact native variant consumed by AlbumDetail and existing 20MiB LRU. */
+internal suspend fun prepareLargeAlbumArtwork(context: Context, songId: Long, visiblePixels: Int, revision: Int) {
+    if (songId <= 0L || visiblePixels <= 0) return
+    val request = LargeArtworkKey(songId, largeArtworkDecodeSize(visiblePixels), revision)
+    if (largeArtworkCache.get(request) != null) return
+    withContext(largeArtworkIo) {
+        loadLargeArtwork(context.applicationContext, request)?.prepareToDraw()
+    }
+}
+
 /** Shared native-size decode path, deliberately independent of the 600px system JPEG. */
 internal fun decodeEmbeddedArtwork(context: Context, songId: Long, target: Int): Bitmap? {
     val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, songId)

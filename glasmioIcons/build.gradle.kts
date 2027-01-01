@@ -93,4 +93,5 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation("androidx.compose.material:material-icons-extended")
     implementation("io.github.nevodev:sfcompose:0.1.2")
+    testImplementation(libs.junit)
 }

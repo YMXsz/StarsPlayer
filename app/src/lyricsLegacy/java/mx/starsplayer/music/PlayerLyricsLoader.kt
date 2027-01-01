@@ -19,7 +19,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.Charset
 
 
-private val lyricExtensions = listOf("ttml", "lrc", "txt")
+private val lyricExtensions = listOf("ttml", "word.ttml", "lrc", "txt")
 
 /** The tablet mini player can open lyrics before the full page is shown. */
 internal fun playerLyricsLoadNeeded(
@@ -94,12 +94,14 @@ internal fun parsePlainPlayerLyrics(text: String): LyricSong {
     return LyricSong(timing = "None", lines = lines)
 }
 
-internal suspend fun parsePlayerLyricsDocument(text: String, durationMs: Long, allowPlain: Boolean): LyricSong? {
+internal suspend fun parsePlayerLyricsDocument(
+    text: String, durationMs: Long, allowPlain: Boolean, preferredLanguage: String = "zh-Hans",
+): LyricSong? {
     if (text.isBlank()) return null
     val trimmed = text.trim().removePrefix("\uFEFF").trimStart()
     val candidate = if (trimmed.startsWith("<") && !hasPlayerLrcTimestampPrefix(trimmed)) {
         if (trimmed.contains("<!DOCTYPE", ignoreCase = true) || trimmed.contains("<!ENTITY", ignoreCase = true)) return null
-        TtmlLyricsParser.parse(trimmed)
+        TtmlLyricsParser.parse(trimmed, preferredLanguage)
     } else {
         val timed = parsePlayerLrc(trimmed, durationMs)
         if (timed.lines.isNotEmpty() || !allowPlain) timed else parsePlainPlayerLyrics(trimmed)
@@ -108,19 +110,21 @@ internal suspend fun parsePlayerLyricsDocument(text: String, durationMs: Long, a
 }
 
 internal suspend fun findPlayerLyrics(context: Context, song: DeviceSong): NativeLyricsView.PreparedSong? =
-    readPlayerLyrics(context, song) { NativeLyricsView.prepareSong(it, followAtLineStart = true) }
+    readPlayerLyrics(context, song, preferredLanguage = context.getString(R.string.lyric_translation_language_tag)) { NativeLyricsView.prepareSong(it, followAtLineStart = true) }
 
 /** Shared decoded document entry point: also usable by a future standalone lyric viewer. */
 internal suspend fun findPlayerLyricsDocument(
     context: Context,
     song: DeviceSong,
     indexedSidecars: List<File>? = null,
-): LyricSong? = readPlayerLyrics(context, song, indexedSidecars) { it }
+    preferredLanguage: String = context.getString(R.string.lyric_translation_language_tag),
+): LyricSong? = readPlayerLyrics(context, song, indexedSidecars, preferredLanguage) { it }
 
 private suspend fun <T> readPlayerLyrics(
     context: Context,
     song: DeviceSong,
     indexedSidecars: List<File>? = null,
+    preferredLanguage: String = context.getString(R.string.lyric_translation_language_tag),
     transform: (LyricSong) -> T,
 ): T? {
     val uri = playerMediaUri(song.id)
@@ -129,7 +133,7 @@ private suspend fun <T> readPlayerLyrics(
     }
     suspend fun parse(text: String, plain: Boolean): T? = withContext(Dispatchers.Default) {
         try {
-            parsePlayerLyricsDocument(text, song.durationMs, allowPlain = plain)?.let(transform)
+            parsePlayerLyricsDocument(text, song.durationMs, allowPlain = plain, preferredLanguage = preferredLanguage)?.let(transform)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

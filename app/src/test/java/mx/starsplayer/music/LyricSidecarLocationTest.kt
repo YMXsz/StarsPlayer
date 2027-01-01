@@ -35,4 +35,16 @@ class LyricSidecarLocationTest {
         File(album, "track.ttml").writeText("ttml")
         assertEquals(listOf("track.ttml", "track.LRC"), sameFolderLyricFiles(audio).map(File::getName))
     }
+    @Test fun wordTtmlV2IsFoundBeforeLrcAndOnlyForExactAudioStem() {
+        val album = temporary.newFolder("wordTtml")
+        val audio = File(album, "song.live.flac").apply { writeText("") }
+        File(album, "song.live.WORD.TTML").writeText("v2")
+        File(album, "song.word.ttml").writeText("other song")
+        File(album, "song.live.lrc").writeText("fallback")
+        val expected = listOf("song.live.WORD.TTML", "song.live.lrc")
+        assertEquals(expected, sameFolderLyricFiles(audio).map(File::getName))
+        assertEquals(expected, sameFolderLyricFiles(audio, SearchLyricNeighbors()).map(File::getName))
+        File(album, "song.live.ttml").writeText("standard")
+        assertEquals(listOf("song.live.ttml") + expected, sameFolderLyricFiles(audio).map(File::getName))
+    }
 }

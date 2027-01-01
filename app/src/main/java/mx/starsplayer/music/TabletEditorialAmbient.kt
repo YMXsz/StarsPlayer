@@ -31,12 +31,19 @@ internal fun tabletEditorialIsPortrait(aspect: Float): Boolean =
 internal data class TabletEditorialFrame(
     val width: Dp, val height: Dp, val top: Dp, val visibleHeight: Dp,
     val centeredLeft: Dp, val splitLeft: Dp, val staticFullBleed: Boolean = false,
+    val centeredWidth: Dp = width, val centeredHeight: Dp = height,
+    val centeredVisibleHeight: Dp = visibleHeight,
 ) {
     fun left(pane: Float) = lerp(centeredLeft, splitLeft, pane.coerceIn(0f, 1f))
-    fun geometry(): EditorialArtworkGeometry {
-        val end = visibleHeight.value.coerceIn(1f, height.value)
-        val start = (end - width.value * .19f).coerceAtLeast(0f)
-        return EditorialArtworkGeometry(width.value, height.value, start, end)
+    fun widthAt(pane: Float) = lerp(centeredWidth, width, pane.coerceIn(0f, 1f))
+    fun heightAt(pane: Float) = lerp(centeredHeight, height, pane.coerceIn(0f, 1f))
+    fun visibleHeightAt(pane: Float) = lerp(centeredVisibleHeight, visibleHeight, pane.coerceIn(0f, 1f))
+    fun geometry(pane: Float = 1f): EditorialArtworkGeometry {
+        val w = widthAt(pane).value
+        val h = heightAt(pane).value
+        val end = visibleHeightAt(pane).value.coerceIn(1f, h)
+        val start = (end - w * (if (staticFullBleed) .15f else .19f)).coerceAtLeast(0f)
+        return EditorialArtworkGeometry(w, h, start, end)
     }
 }
 
@@ -111,13 +118,17 @@ private fun tabletAmbientFrames(
     val global = FloatArray(3) { sum(it, 0, 0, sourceWidth, sourceHeight) / (sourceWidth * sourceHeight) }
     val outputWidth = 144
     val outputHeight = (outputWidth * viewportHeight.value / viewportWidth.value).roundToInt().coerceIn(48, 144)
-    fun field(left: Dp, detail: Boolean): ImageBitmap {
+    fun field(pane: Float, detail: Boolean): ImageBitmap {
+        val left = frame.left(pane)
+        val width = frame.widthAt(pane).value
+        val height = frame.heightAt(pane).value
+        val visibleHeight = frame.visibleHeightAt(pane).value
         val output = IntArray(outputWidth * outputHeight)
         for (y in 0 until outputHeight) for (x in 0 until outputWidth) {
-            val u = ((x + .5f) / outputWidth * viewportWidth.value - left.value) / frame.width.value
-            val v = ((y + .5f) / outputHeight * viewportHeight.value - frame.top.value) / frame.height.value
+            val u = ((x + .5f) / outputWidth * viewportWidth.value - left.value) / width
+            val v = ((y + .5f) / outputHeight * viewportHeight.value - frame.top.value) / height
             val outside = hypot(maxOf(-u, u - 1f, 0f), maxOf(-v, v - 1f, 0f))
-            val lowerBand = ((v - frame.visibleHeight.value / frame.height.value + .08f) / .40f).coerceIn(0f, 1f)
+            val lowerBand = ((v - visibleHeight / height + .08f) / .40f).coerceIn(0f, 1f)
             val distance = (outside / .85f).coerceIn(0f, 1f)
             val spread = (.10f + .48f * distance + .22f * lowerBand).coerceAtMost(.85f)
             val cx = u.coerceIn(0f, 1f) * sourceWidth
@@ -145,5 +156,5 @@ private fun tabletAmbientFrames(
         }
         return Bitmap.createBitmap(output, outputWidth, outputHeight, Bitmap.Config.ARGB_8888).apply { prepareToDraw() }.asImageBitmap()
     }
-    return TabletAmbientFrames(field(frame.centeredLeft, false), field(frame.splitLeft, true))
+    return TabletAmbientFrames(field(0f, false), field(1f, true))
 }

@@ -92,6 +92,10 @@ internal fun rememberSfComposeGlyph(name: String, weight: FontWeight, features: 
 @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
 @Composable
 fun GlasmioVolumeWaveIcon(waveScales: List<Float>, modifier: Modifier = Modifier, tint: Color, size: Dp) {
+    if (LocalUseLicensedGlyphs.current) {
+        LicensedVolumeWaveIcon(waveScales, modifier, tint, size)
+        return
+    }
     val glyph = rememberSfComposeGlyph("speaker.wave.3.fill", FontWeight.Normal, "'ss16' 1").glyph
     if (glyph == null) {
         SfIcon("speaker.wave.3.fill", contentDescription = null, modifier = modifier, tint = tint, size = size)

@@ -56,6 +56,7 @@ internal data class EditorialArtworkGeometry(
 internal fun editorialArtworkGeometry(
     width: Float, height: Float, aspect: Float, controlStart: Float, landscape: Boolean,
     specialArtwork: Boolean = false,
+    tabletPortrait: Boolean = false,
 ): EditorialArtworkGeometry {
     if (!width.isFinite() || !height.isFinite() || width <= 0f || height <= 0f ||
         !aspect.isFinite() || aspect <= 0f) return EditorialArtworkGeometry(0f, 0f, 0f, 0f)
@@ -76,8 +77,9 @@ internal fun editorialArtworkGeometry(
         val title = controlStart.takeIf { it.isFinite() } ?: height * .57f
         val anchor = minOf(title, height * .63f, portraitH * .91f).coerceAtLeast(0f)
         val feather = (anchor - width * .24f).coerceAtLeast(0f)
-        return EditorialArtworkGeometry(width, portraitH, feather,
-            (feather + width * .64f).coerceAtMost(height))
+        val end = (feather + width * .64f).coerceAtMost(height)
+        val start = if (tabletPortrait) maxOf(feather, end - width * .36f) else feather
+        return EditorialArtworkGeometry(width, portraitH, start, end)
     }
     val cross = if (landscape) height else width
     val main = if (landscape) width else height
@@ -103,7 +105,7 @@ internal fun editorialArtworkGeometry(
     return EditorialArtworkGeometry(
         imageWidth = if (landscape) reach else width,
         imageHeight = if (landscape) height else reach,
-        blendStart = start,
+        blendStart = if (tabletPortrait && !landscape) maxOf(start, end - cross * .20f) else start,
         blendEnd = end,
     )
 }
@@ -202,10 +204,12 @@ internal fun EditorialArtworkSurface(
     modifier: Modifier = Modifier,
     artworkInteraction: Modifier = Modifier,
     tabletGeometry: EditorialArtworkGeometry? = null,
+    tabletPortrait: Boolean = false,
+    tabletStaticLeadingMargin: Float? = null,
 ) {
     val specialArtwork = movie != null || kotlin.math.abs(aspect - 1f) > .01f
-    val dimensions = tabletGeometry ?: remember(width, height, aspect, controlStart, landscape, specialArtwork) {
-        editorialArtworkGeometry(width.value, height.value, aspect, controlStart.value, landscape, specialArtwork)
+    val dimensions = tabletGeometry ?: remember(width, height, aspect, controlStart, landscape, specialArtwork, tabletPortrait) {
+        editorialArtworkGeometry(width.value, height.value, aspect, controlStart.value, landscape, specialArtwork, tabletPortrait)
     }
     if (dimensions.imageWidth <= 0f || dimensions.imageHeight <= 0f) return
     val t = progress().coerceIn(0f, 1f)
@@ -347,7 +351,12 @@ internal fun EditorialArtworkSurface(
                 scale(1f / sx, 1f / sy, Offset.Zero) { drawLayer(masked) }
             }
             if (landscape) drawRect(shade)
-            else drawRect(fade, blendMode = BlendMode.DstIn)
+            else {
+                drawRect(fade, blendMode = BlendMode.DstIn)
+                // Fade the sharp picture into the sampled ambient field, rather
+                // than reflecting and stretching a thin vertical strip of pixels.
+                tabletStaticLeadingMargin?.let { drawTabletStaticArtworkSeam(t, it) }
+            }
         }
     }) {
         val shape = RoundedCornerShape(pose.corner.dp)

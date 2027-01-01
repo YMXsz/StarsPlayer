@@ -74,12 +74,19 @@ private class CreditCollector(private val collectCatalog: Boolean = false) : Arr
 
     val artistSortNames = mutableListOf<String>()
     val composerSortNames = mutableListOf<String>()
+    private val secondaryArtists = mutableListOf<SongCredit>()
 
-    // Sort fields identify the corresponding display tag, not people credits.
-    // Use a sort alias only when exactly one real name and one alias match.
+    fun addSecondaryArtists(value: String) {
+        secondaryArtists.addCredit(SongCreditRole.Artist, value)
+    }
+
+    // ARTISTS is a fallback spelling, not a second roster. Sort metadata is
+    // never a credit source; it can only unify an already explicit role with
+    // a confirmed canonical display name.
     fun creditNamesWithAliases(): List<SongCredit> {
+        val primary = if (none { it.role == SongCreditRole.Artist }) this + secondaryArtists else toList()
         fun alias(role: SongCreditRole, sortNames: List<String>): Pair<String, String>? {
-            val names = filter { it.role == role }.map { it.name }.distinctBy { it.lowercase(Locale.ROOT) }
+            val names = primary.filter { it.role == role }.map { it.name }.distinctBy { it.lowercase(Locale.ROOT) }
             val aliases = sortNames.distinctBy { it.lowercase(Locale.ROOT) }
             return if (names.size == 1 && aliases.size == 1 && !names[0].equals(aliases[0], true))
                 aliases[0] to names[0] else null
@@ -91,7 +98,7 @@ private class CreditCollector(private val collectCatalog: Boolean = false) : Arr
         // rather than creating an additional credited person.
         val sortParts = artistSortNames.distinctBy { it.creditIdentity() }.singleOrNull()
             ?.let(::candidateCreditParts).orEmpty()
-        val canonicalLists = filter { it.role == SongCreditRole.Artist }
+        val canonicalLists = primary.filter { it.role == SongCreditRole.Artist }
             .map { candidateCreditParts(it.name) }.filter { parts ->
                 parts.size > 1 && parts.size == sortParts.size &&
                     parts.indices.count { !parts[it].equals(sortParts[it], true) } == 1
@@ -101,7 +108,7 @@ private class CreditCollector(private val collectCatalog: Boolean = false) : Arr
             val i = parts.indices.single { !parts[it].equals(sortParts[it], true) }
             sortParts[i] to parts[i]
         }
-        return map { credit ->
+        return primary.map { credit ->
             if (credit.role.group == SongCreditGroup.Performers && localizedAlias != null) {
                 val parts = candidateCreditParts(credit.name)
                 if (parts.size == sortParts.size && parts.indices.all { parts[it].equals(sortParts[it], true) })
@@ -122,6 +129,7 @@ private fun MutableList<SongCredit>.addTag(key: String, value: String) {
     val normalized = key.trim().uppercase(Locale.ROOT).replace(Regex("[ _-]+"), "")
     if (this is CreditCollector) catalogTag(normalized, value)
     if (this is CreditCollector) when (normalized) {
+        "ARTISTS" -> { addSecondaryArtists(value); return }
         "ARTISTSORT", "SORTARTIST", "ARTISTSORTORDER" -> { artistSortNames += creditNames(value); return }
         "COMPOSERSORT", "SORTCOMPOSER", "COMPOSERSORTORDER" -> { composerSortNames += creditNames(value); return }
     }
@@ -139,10 +147,24 @@ private fun String.creditIdentity(): String = lowercase(Locale.ROOT)
 private fun List<String>.creditIdentitySet(): Set<String> = map { it.creditIdentity() }.toSet()
 
 private fun expandCreditNames(song: DeviceSong, embedded: List<SongCredit>): List<SongCredit> {
-    val artists = song.artists.mapNotNull(::knownMusicMetadata).distinctBy { it.creditIdentity() }
+    val indexedArtists = song.artists.mapNotNull(::knownMusicMetadata).distinctBy { it.creditIdentity() }
+    val indexedByName = indexedArtists.associateBy { it.creditIdentity() }
+    val primaryArtists = embedded.filter { it.role == SongCreditRole.Artist }.flatMap { credit ->
+        val name = credit.name
+        val parts = candidateCreditParts(name)
+        when {
+            name.creditIdentity() in indexedByName -> listOf(name)
+            parts.size > 1 && parts.all { it.creditIdentity() in indexedByName } -> parts
+            // Same display-field splitting as the library, even if the
+            // OS index is stale or includes localized sort spellings.
+            else -> splitArtists(name).ifEmpty { listOf(name) }
+        }
+    }
+    val artists = primaryArtists.ifEmpty { indexedArtists }.distinctBy { it.creditIdentity() }
     val artistsByName = artists.associateBy { it.creditIdentity() }
     val compositionValues = (embedded.filter { it.role.group == SongCreditGroup.Composition }.map { it.name } +
-        creditNames(song.composer)).distinctBy { it.creditIdentity() }
+        if (embedded.none { it.role == SongCreditRole.Composer }) creditNames(song.composer) else emptyList())
+        .distinctBy { it.creditIdentity() }
     val compositionCandidates = compositionValues.associateWith(::candidateCreditParts)
     return embedded.flatMap { credit ->
         val parts = candidateCreditParts(credit.name)
@@ -182,8 +204,12 @@ internal fun mergeSongCredits(song: DeviceSong, embedded: List<SongCredit>): Lis
         addAll(explicit)
         val explicitPerformers = explicit.filter { it.role.group == SongCreditGroup.Performers }
             .map { it.name.creditIdentity() }.toSet()
-        song.artists.mapNotNull(::knownMusicMetadata).filter { it.creditIdentity() !in explicitPerformers }
-            .forEach { add(SongCredit(it, SongCreditRole.Artist)) }
+        // The index is only a missing-field fallback. Appending it after a
+        // successful embedded ARTIST read resurrects sort/translated names.
+        if (embedded.none { it.role == SongCreditRole.Artist }) {
+            song.artists.mapNotNull(::knownMusicMetadata).filter { it.creditIdentity() !in explicitPerformers }
+                .forEach { add(SongCredit(it, SongCreditRole.Artist)) }
+        }
         addAll(indexedComposer)
     }.filter { item ->
         item.role != SongCreditRole.Artist || explicit.none {

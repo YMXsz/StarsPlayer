@@ -57,9 +57,9 @@ internal object StarsGlass {
     // roles use that shared result rather than reclassifying each patch of artwork.
     val pagePaletteAppearance = appearance.copy(adaptiveColorScheme = false)
     val controlStyle = GlassSurfaceStyle.Navigation
-    const val actionMorphMillis = 380
+    const val actionMorphMillis = mx.starsplayer.music.PairedPageMotionMillis
     const val songMenuMaxTextLines = 3
-    const val actionSwell = .074f
+    const val actionSwell = .155f
     val toolbarActionGap = 10.dp
     val actionTransitionBlur = 3.2.dp
     const val actionAccentFill = .96f

@@ -55,6 +55,44 @@ class HubCatalogTest {
         assertEquals(older, recent.first().cover)
     }
 
+    @Test fun songMenuNavigationDependsOnPageRatherThanWhetherTheSongIsSaved() {
+        val song = track(1, 0, 101, "Album", "One", "Two")
+        val catalog = HubCatalog(listOf(song))
+        val albumRoute = song.hubAlbumRoute()
+        val externalList = catalog.songMenuDestinations(song, "browse")
+        assertEquals(albumRoute, externalList.album?.route)
+        assertEquals(listOf("One", "Two"), externalList.artists.map(HubGroup::title))
+        for (route in listOf("homeRecommendation:test", localPlaylistRoute("Playlist"),
+            albumCardRoute(localPlaylistRoute("Playlist"), "card"), HubShelf.YearChart.route,
+            LibraryCategory.Songs.route, "libraryArtist:one")) {
+            val result = catalog.songMenuDestinations(song, route)
+            assertEquals(albumRoute, result.album?.route)
+            assertEquals(emptyList<HubGroup>(), result.artists)
+        }
+        for (route in listOf(albumRoute, homeLibraryAlbumRoute(albumRoute), albumCardRoute(albumRoute, "card"))) {
+            assertEquals(SongMenuDestinations(), catalog.songMenuDestinations(song, route))
+        }
+        assertEquals(SongMenuPage.LibraryList, songMenuPage("search", libraryContext = true))
+        assertEquals(SongMenuPage.ExternalList, songMenuPage("search", libraryContext = false))
+        assertEquals(SongMenuPage.ExternalList, songMenuPage("artistSongs/hubArtist:one", libraryContext = true))
+        assertEquals(emptyList<HubGroup>(), catalog.songMenuDestinations(song, "search", SongMenuPage.LibraryList).artists)
+        assertEquals(externalList.artists, catalog.playerArtistMenuDestinations(song).artists)
+        assertEquals(externalList.artists, catalog.songMenuDestinations(song, "librarySongs", SongMenuPage.ExternalList).artists)
+    }
+
+    @Test fun albumArtistLinksPreserveCreditsAndResolveIndividualPages() {
+        val song = track(1, 0, 101, "Album", "Alpha", "Beta", "A & B").copy(albumArtist = "Alpha, Beta & A & B")
+        val catalog = HubCatalog(listOf(song))
+        val album = catalog.albums.single()
+        val links = albumArtistLinks(album, catalog)
+        assertEquals(listOf("Alpha", "Beta", "A & B"), links.map { album.subtitle.substring(it.start, it.end) })
+        assertEquals(listOf("hubArtist:alpha", "hubArtist:beta", "hubArtist:a & b"), links.map { it.artist.route })
+        assertEquals(listOf("hubArtist:a & b"), albumArtistLinks(album.copy(subtitle = "A & B"), catalog).map { it.artist.route })
+        assertEquals(listOf("hubArtist:beta"), albumArtistLinks(album.copy(subtitle = "Unknown act, Beta"), catalog).map { it.artist.route })
+        assertEquals(emptyList<AlbumArtistLink>(), albumArtistLinks(album.copy(subtitle = "Alphabet"), catalog))
+        assertEquals(emptyList<AlbumArtistLink>(), albumArtistLinks(album.copy(subtitle = "Various Artists"), catalog))
+    }
+
     @Test fun recentsMoveReplayedTracksToTheTopAndSkipMissingMusic() {
         val a = track(1, 0, 101, "A", "One")
         val b = track(2, 0, 202, "B", "Two")

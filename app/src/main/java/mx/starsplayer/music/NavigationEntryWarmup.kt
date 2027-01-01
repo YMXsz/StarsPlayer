@@ -42,10 +42,14 @@ internal fun detailWarmupAlbums(
 
 internal data class PlaylistWarmTarget(val albumIds: List<Long>, val cover: Uri?)
 internal data class ListEntryWarmTarget(val uri: Uri, val pixels: Int)
+internal data class DetailOriginalWarmTarget(val songId: Long, val pixels: Int)
+internal data class GridOriginalWarmTarget(val songId: Long, val dateAdded: Long, val pixels: Int)
 
 private class WarmedNavigationEntries {
     val albumTags = HashSet<String>()
     val albumArt = HashSet<Long>()
+    val detailOriginals = HashSet<DetailOriginalWarmTarget>()
+    val gridOriginals = HashSet<GridOriginalWarmTarget>()
     val artists = HashSet<Uri>()
     val listImages = HashSet<ListEntryWarmTarget>()
     val playlists = HashSet<PlaylistWarmTarget>()
@@ -63,12 +67,15 @@ internal fun WarmNavigationEntries(
     artistCovers: List<Uri>,
     playlists: List<PlaylistWarmTarget>,
     listImages: List<ListEntryWarmTarget>,
+    detailOriginal: DetailOriginalWarmTarget?,
+    gridOriginals: List<GridOriginalWarmTarget>,
     eligible: () -> Boolean,
 ) {
     val context: Context = LocalContext.current.applicationContext
     val latestEligible = rememberUpdatedState(eligible)
     val completed = remember(revision) { WarmedNavigationEntries() }
-    LaunchedEffect(context, lifecycle, revision, albums, artistCovers, playlists, listImages) {
+    LaunchedEffect(context, lifecycle, revision, albums, artistCovers, playlists, listImages,
+        detailOriginal, gridOriginals) {
         if (revision <= 0) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             snapshotFlow { latestEligible.value() }.collectLatest { idle ->
@@ -83,6 +90,15 @@ internal fun WarmNavigationEntries(
                     if (target !in completed.listImages) {
                         if (prepareListEntryArtwork(context, target.uri, target.pixels)) completed.listImages.add(target)
                         delay(35)
+                    }
+                }
+                // At most two likely grid originals, no second image cache or disk encoding.
+                for (target in gridOriginals.take(2)) {
+                    if (!latestEligible.value()) return@collectLatest
+                    if (target !in completed.gridOriginals) {
+                        prepareGridEntryArtwork(context, target.songId, target.dateAdded, target.pixels)
+                        completed.gridOriginals.add(target)
+                        delay(100)
                     }
                 }
                 for ((index, album) in albums.withIndex()) {
@@ -100,6 +116,14 @@ internal fun WarmNavigationEntries(
                         prepareAlbumDetailMetadata(context, album, revision)
                         prepareAlbumSurfaceColor(context, album.cover, revision)
                         completed.albumTags.add(album.route)
+                        delay(100)
+                    }
+                    // Warm one native detail original after the data and fallback image
+                    // needed by its transition; the large LRU remains at 20 MiB.
+                    if (index == 0 && detailOriginal != null &&
+                        detailOriginal !in completed.detailOriginals && latestEligible.value()) {
+                        prepareLargeAlbumArtwork(context, detailOriginal.songId, detailOriginal.pixels, revision)
+                        completed.detailOriginals.add(detailOriginal)
                         delay(100)
                     }
                 }

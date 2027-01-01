@@ -90,6 +90,17 @@ private fun loadGridArtwork(context: Context, request: GridArtworkKey): Bitmap? 
     return bitmap
 }
 
+/** Speculative root-entry warm: exact cache key, no new disk write or extra LRU. */
+internal suspend fun prepareGridEntryArtwork(context: Context, songId: Long, dateAdded: Long, target: Int) {
+    if (songId <= 0L || target <= 0) return
+    val request = GridArtworkKey(songId, dateAdded, target)
+    if (gridArtworkCache.get(request) != null) return
+    withContext(gridArtworkIo) {
+        ensureActive()
+        loadGridArtwork(context.applicationContext, request)?.prepareToDraw()
+    }
+}
+
 /** Start only after a cell has a real measured pixel size. In-flight work is
  * cancelled on disposal; the existing lower-resolution preview remains visible.
  * The finished screen-sized original persists in its own small LRU and lossless

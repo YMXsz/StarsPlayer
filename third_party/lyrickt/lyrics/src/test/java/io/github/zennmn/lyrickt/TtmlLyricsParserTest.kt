@@ -231,7 +231,7 @@ class TtmlLyricsParserTest {
 
     @Test
     fun parsesOriginalTimingVoicesAndIdentity() = runBlocking {
-        val song = TtmlLyricsParser.parse(FIXTURE, "en-Latn")
+        val song = TtmlLyricsParser.parse(FIXTURE, "zh-Hans")
 
         assertEquals("Word", song.timing)
         assertEquals(12_000L, song.duration)
@@ -289,7 +289,7 @@ class TtmlLyricsParserTest {
         assertEquals("betsubetsu henkanji", main.pronunciation)
         assertEquals(
             listOf(
-                LyricToken(1100, 1700, "別々 ", ruby = listOf(LyricRuby("べつ", 1100, 1400), LyricRuby("べつ", 1400, 1700))),
+                LyricToken(1100, 1700, "別々 ", ruby = listOf(LyricRuby("べつ", 1100, 1400, 0, 1), LyricRuby("べつ", 1400, 1700, 1, 2))),
                 LyricToken(2000, 3000, "辺", ruby = listOf(LyricRuby("へん", 2200, 2400))),
                 LyricToken(0, 0, "漢", ruby = listOf(LyricRuby("かん"))),
                 LyricToken(4000, 4500, "字"),

@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.LayerOutsets
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
@@ -43,12 +44,39 @@ import kotlin.math.roundToInt
 internal fun toolbarGlassWidth(face: Float, units: Float, joinedGap: Float, splitGap: Float, split: Float): Float =
     face * units + joinedGap * (units - 1f).coerceAtLeast(0f) + (splitGap - joinedGap) * split
 
+@Composable
+internal fun rememberToolbarGlyphBlurEffects(): List<BlurEffect> {
+    val density = LocalDensity.current
+    return remember(density) {
+        if (android.os.Build.VERSION.SDK_INT < 31) emptyList()
+        else with(density) {
+            List(16) { i ->
+                val radius = StarsGlass.actionTransitionBlur.toPx() * (i + 1) / 16f
+                BlurEffect(radius, radius, TileMode.Decal)
+            }
+        }
+    }
+}
+
+internal fun Modifier.toolbarGlyphBlur(effects: List<BlurEffect>, fraction: () -> Float): Modifier =
+    graphicsLayer {
+        val index = (effects.size * fraction().coerceIn(0f, 1f)).roundToInt()
+        renderEffect = effects.getOrNull(index - 1)
+        outsets = if (renderEffect != null) LayerOutsets(12.dp, 12.dp, 12.dp, 12.dp)
+            else LayerOutsets(0.dp, 0.dp, 0.dp, 0.dp)
+    }
+
 private class ToolbarLeg(
     val from: StarsToolbarScene, val to: StarsToolbarScene, val requested: StarsToolbarScene,
     val route: String, val progress: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
     val sourceTitle:RootActionPresentation=RootActionPresentation(),
     val linked: Boolean = false,
-)
+) {
+    // Linked legs render straight from the route clock. Retain a plain sample
+    // only for interruption/reversal; do not run a second Animatable per frame.
+    var lastLinkedProgress = progress.value
+    fun currentProgress(): Float = if (linked) lastLinkedProgress else progress.value
+}
 
 /** One Glasmio outline and one animation clock for every right-hand toolbar action set. */
 @Composable
@@ -91,7 +119,7 @@ internal fun StarsGlassToolbar(
         if(scene.followsTitle) snapshotsAtDeparture[scene.tab] ?: RootActionPresentation()
         else RootActionPresentation()
     fun candidateStart(old:ToolbarLeg):StarsToolbarScene =
-        if(old.progress.value >= .5f) old.to else old.from
+        if(old.currentProgress() >= .5f) old.to else old.from
     fun effectiveStart(scene:StarsToolbarScene):StarsToolbarScene =
         StarsToolbarMotion.visibleSource(scene,effectiveDestination,priorTitle(scene).alpha)
 
@@ -100,7 +128,7 @@ internal fun StarsGlassToolbar(
     LaunchedEffect(target,route) {
         val old=leg
         if(old.requested==target && old.route==route) return@LaunchedEffect
-        val previous=old.progress.value
+        val previous=old.currentProgress()
         val reverse=old.from==effectiveDestination && old.from!=old.to && previous<1f &&
             old.from.actions.count>0
         val candidate=if(reverse) old.to else candidateStart(old)
@@ -118,7 +146,7 @@ internal fun StarsGlassToolbar(
             if (linked) {
                 // Use the exact same route progress as the back button and detached More.
                 snapshotFlow { latestRouteProgress?.invoke()?.coerceIn(0f, 1f) ?: 1f }.first {
-                    run.snapTo(it)
+                    running.lastLinkedProgress = it
                     it >= .9995f
                 }
             } else {
@@ -144,7 +172,7 @@ internal fun StarsGlassToolbar(
     val progress:()->Float=when {
         direct -> ({1f})
         pending -> ({0f})
-        leg.linked -> ({ latestRouteProgress?.invoke() ?: leg.progress.value })
+        leg.linked -> ({ latestRouteProgress?.invoke() ?: leg.currentProgress() })
         else -> leg.progress::value
     }
     val frozenTitle=if(pending) priorTitle(pendingCandidate) else leg.sourceTitle
@@ -159,29 +187,36 @@ internal fun StarsGlassToolbar(
     val accent = GlasmioTheme.colors.accent
     val gap = with(LocalDensity.current) { StarsGlass.toolbarActionGap.toPx() }
     val joined = with(LocalDensity.current) { joinedGap.toPx() }
-    val separation = { StarsToolbarMotion.separation(fromActions, toActions, progress()) }
+    val entranceUnits = fromActions.count.coerceAtLeast(1)
+    val destinationUnits = toActions.count.coerceAtLeast(1)
+    val separation = {
+        if (fromActions.separated == toActions.separated) {
+            if (toActions.separated) 1f else 0f
+        } else StarsToolbarMotion.separation(fromActions, toActions, progress())
+    }
+    // The equal-width capsule does not need to be measured on every animation
+    // frame. Observe the route clock only if its actual layout size is changing.
     val width = {
-        val units = StarsToolbarMotion.width(fromActions, toActions, progress())
+        val units = if (entranceUnits == destinationUnits) destinationUnits.toFloat()
+            else StarsToolbarMotion.width(fromActions, toActions, progress())
         toolbarGlassWidth(one.toFloat(), units, joined, gap, separation())
     }
     val split by remember(from, to, progress) {
         derivedStateOf { separation() }
     }
     val swell = { StarsToolbarMotion.swell(fromActions, toActions, progress()) }
-    val visible = { StarsToolbarMotion.present(fromActions, toActions, progress()) }
+    val visible = { if (fromActions.count > 0 && toActions.count > 0) 1f else StarsToolbarMotion.present(fromActions, toActions, progress()) }
 
     val atDestination by remember(from, to, target, progress) {
         derivedStateOf { to == target && (from == to || progress() >= .92f) }
     }
-    val density = LocalDensity.current
-    val blurEffects = remember(density) {
-        if (android.os.Build.VERSION.SDK_INT < 31) emptyList()
-        else with(density) {
-            List(16) { i ->
-                val radius = StarsGlass.actionTransitionBlur.toPx() * (i + 1) / 16f
-                BlurEffect(radius, radius, TileMode.Decal)
-            }
-        }
+    val blurEffects = rememberToolbarGlyphBlurEffects()
+    val glyphBlur = { StarsToolbarMotion.glyphBlur(fromActions, toActions, progress()) }
+    // Done's separate accent fill is also recorded in the foreground, so in that
+    // exceptional morph blur just the glyphs; ordinary toolbar swaps share one blur.
+    val sharedInkBlur = fromActions.trailing != StarsToolbarAction.Done && toActions.trailing != StarsToolbarAction.Done
+    val inkEffect = {
+        blurEffects.getOrNull((blurEffects.size * glyphBlur()).roundToInt() - 1)
     }
     val content: @Composable (Boolean) -> Unit = { leading ->
         val source = if (leading) fromActions.leading else fromActions.trailing
@@ -202,15 +237,20 @@ internal fun StarsGlassToolbar(
                         .then(if (secondaryAnchor != null) Modifier.glasmioMenuAnchor(secondaryAnchor) else Modifier)
                         .then(if (interactive) Modifier else Modifier.clearAndSetSemantics {}),
                 ) {
-                    if (source == dest) {
-                        if (dest != null) glyph(dest, interactive)
-                    } else {
-                        if (source != null) Box(Modifier.graphicsLayer {
-                            alpha = if (toActions.count == 0) 1f else StarsToolbarMotion.leaving(progress())
-                        }, contentAlignment = Alignment.Center) { glyph(source, false) }
-                        if (dest != null) Box(Modifier.graphicsLayer {
-                            alpha = if (fromActions.count == 0) 1f else StarsToolbarMotion.entering(progress())
-                        }, contentAlignment = Alignment.Center) { glyph(dest, interactive) }
+                    // The glass edge stays in focus. Only its ink swaps through blur.
+                    Box(if (sharedInkBlur) Modifier else Modifier.toolbarGlyphBlur(blurEffects, glyphBlur), contentAlignment = Alignment.Center) {
+                        if (source == dest) {
+                            if (dest != null) glyph(dest, interactive)
+                        } else {
+                            if (source != null) Box(Modifier.graphicsLayer {
+                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                                alpha = if (toActions.count == 0) 1f else StarsToolbarMotion.leaving(progress())
+                            }, contentAlignment = Alignment.Center) { glyph(source, false) }
+                            if (dest != null) Box(Modifier.graphicsLayer {
+                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                                alpha = if (fromActions.count == 0) 1f else StarsToolbarMotion.entering(progress())
+                            }, contentAlignment = Alignment.Center) { glyph(dest, interactive) }
+                        }
                     }
                 }
             }
@@ -225,20 +265,19 @@ internal fun StarsGlassToolbar(
                 if(stableRoot) liveTitle else frozenTitle,liveTitle,progress())
             translationY=presentation.y
             alpha=visible()*presentation.alpha
-            val blur = if (fromActions.count == 0 || toActions.count == 0) 0 else (blurEffects.size * StarsToolbarMotion.blur(progress())).roundToInt()
             val titleRadius = presentation.blur
-            // Blur the whole shared glass and its ink together during every route change.
-            renderEffect = blurEffects.getOrNull(blur - 1)
-                ?: if (titleRadius > .5f && alpha > 0f) BlurEffect(titleRadius, titleRadius, TileMode.Decal) else null
-            // Only reserve overflow pixels for a blur; the resting lens must sample
+            // Title scrolling still blurs the whole presentation; route morph blurs ink only.
+            renderEffect = if (titleRadius > .5f && alpha > 0f) BlurEffect(titleRadius, titleRadius, TileMode.Decal) else null
+            // Reserve overflow for blur or an expanding/fading button; the resting lens must sample
             // from its actual layout bounds, not an expanded render layer.
-            outsets = if (renderEffect != null) LayerOutsets(24.dp, 24.dp, 24.dp, 24.dp)
+            outsets = if (renderEffect != null || (visible() > 0f && visible() < 1f)) LayerOutsets(24.dp, 24.dp, 24.dp, 24.dp)
                 else LayerOutsets(0.dp, 0.dp, 0.dp, 0.dp)
         },
+        foregroundRenderEffect = if (sharedInkBlur) inkEffect else null,
         separationProgress = split,
         presentationBounds = { Rect(0f, 0f, width(), one.toFloat()) },
         presentationTransform = {
-            val scale = swell() * (.78f + .22f * visible())
+            val scale = swell() * StarsToolbarMotion.buttonScale(fromActions.count == 0 && toActions.count > 0, visible())
             ToolbarActionTransform(scale, scale, width() * (1f - scale) / 2f, one * (1f - scale) / 2f)
         },
     ) {
@@ -248,7 +287,7 @@ internal fun StarsGlassToolbar(
                 val blue = StarsToolbarMotion.blue(fromActions, toActions, progress())
                 if (blue > .001f) {
                     // Tint the same outline; changing member material would split the Glasmio run.
-                    val scale = swell() * (.78f + .22f * visible())
+                    val scale = swell() * StarsToolbarMotion.buttonScale(fromActions.count == 0 && toActions.count > 0, visible())
                     val w = width()
                     val h = one.toFloat()
                     val rim = .65.dp.toPx()

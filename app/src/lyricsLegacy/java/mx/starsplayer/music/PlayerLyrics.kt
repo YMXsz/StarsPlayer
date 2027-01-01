@@ -726,7 +726,7 @@ private fun LyricsAnnotationMenu(
         LocalGlassSurfaceShadowAlpha provides .30f,
         LocalGlassSurfaceFixedPressGeometry provides true,
     ) {
-        StarsGlassIconButton(onClick = { expanded = true }, size = 33.dp,
+        StarsGlassIconButton(onClick = { expanded = true }, size = PlayerLyricsAnnotationFace,
             enabled = enabled, modifier = modifier.glasmioMenuAnchor(anchor).semantics { this.selected = selected }) {
             // Only the bright foreground disc owns the destructive cutout. Clearing
             // the entire glass surface can erase its sampled background in the menu's

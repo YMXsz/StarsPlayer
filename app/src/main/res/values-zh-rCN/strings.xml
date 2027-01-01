@@ -1,4 +1,5 @@
 <resources>
+    <string name="lyric_translation_language_tag">zh-Hans</string>
     <string name="tablet_sidebar_open">显示侧边栏</string>
     <string name="tablet_sidebar_close">隐藏侧边栏</string>
     <string name="media_notification_channel">&#x97F3;&#x4E50;&#x64AD;&#x653E;</string>
@@ -406,4 +407,11 @@
     <string name="dynamic_artwork_title">动态插画</string>
     <string name="artwork_folder_remove">移除文件夹</string>
     <string name="artwork_folder_remove_confirm">停止读取“%1$s”中的插画？不会删除原始文件。</string>
+    <string name="settings_about">关于</string>
+    <string name="settings_about_version">版本 %1$s</string>
+    <string name="settings_about_tagline">让音乐成为界面本身。</string>
+    <string name="settings_about_project">项目主页</string>
+    <string name="settings_about_acknowledgments">特别感谢</string>
+    <string name="settings_about_credit_note">感谢以上项目及 Glasmio 的贡献者。第三方组件遵循各自的许可。</string>
+    <string name="settings_about_link_failed">无法打开链接。</string>
 </resources>

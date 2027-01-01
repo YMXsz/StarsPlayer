@@ -29,6 +29,7 @@ internal class ParsedVoice(
     val begin: Long? = null,
     val end: Long? = null,
     val agent: String? = null,
+    var translationTokens: List<ParsedToken> = emptyList(),
 )
 
 internal data class QrcReadingClock(
@@ -237,7 +238,7 @@ private fun pairReadings(tokens: List<ParsedToken>, readings: List<ParsedToken>)
                 val first = covered.first()
                 val last = covered.last()
                 if (first <= previous || tokens[first].begin != reading.begin || tokens[last].end != reading.end ||
-                    (first..last).any { tokens[it].ruby.isNotEmpty() || '\n' in tokens[it].text } ||
+                    (first..last).any { '\n' in tokens[it].text } ||
                     covered.zipWithNext().any { (a, b) -> tokens[a].end > tokens[b].begin } ||
                     (first..last).any { paired[it] != null }) return null
                 paired[first] = StringBuilder(reading.text)
@@ -304,6 +305,11 @@ private fun ParsedVoice.toLyricVoice(wordTimed: Boolean, rightAligned: Boolean, 
         begin = begin,
         end = end,
         agent = agent,
+        translationTokens = normalizeContainerTokens(translationTokens, rightAligned)
+            .takeIf { tokens ->
+                tokens.any { it.isTimed && !it.text.isLyricBlank() } &&
+                    readingText(tokens).collapseLyricSpace() == translation.collapseLyricSpace()
+            }.orEmpty().toLyricTokens(),
     )
 }
 

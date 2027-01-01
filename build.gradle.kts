@@ -19,31 +19,29 @@ subprojects {
     }
 }
 
-// Package both application IDs without changing either module's variants or signing.
+// Collect both Release flavors from the single :app module.
 val assembleBothRelease by tasks.registering(Sync::class) {
     group = "build"
-    description = "Builds the standard and appApple Release APKs and collects them by application ID."
-    dependsOn(":app:assembleRelease", ":appApple:assembleRelease")
+    description = "Builds the standard Release APKs and the arm64-v8a Apple companion APK."
+    dependsOn(":app:assembleStandardRelease", ":app:assembleAppleRelease")
 
-    from(layout.projectDirectory.dir("app/build/outputs/apk/release")) {
-        include("*.apk")
+    from(layout.projectDirectory.dir("app/build/outputs/apk/standard/release")) {
+        include("Stars Player-*.apk")
         into("mx.starsplayer.music")
     }
-    from(layout.projectDirectory.dir("appApple/build/outputs/apk/release")) {
-        include("*.apk")
+    from(layout.projectDirectory.dir("app/build/outputs/apk/apple/release")) {
+        include("Stars Player Apple-*-arm64-v8a.apk")
         into("com.apple.android.music")
     }
     into(layout.buildDirectory.dir("outputs/apk/bothRelease"))
 }
 
-// Android Studio's APK action can invoke just the current module's assembleRelease.
-// Finish either module's Release build by assembling and collecting both; Debug stays unchanged.
-subprojects {
-    if (name == "app" || name == "appApple") {
-        plugins.withId("com.android.application") {
-            tasks.matching { it.name == "assembleRelease" }.configureEach {
-                finalizedBy(assembleBothRelease)
-            }
+// A normal Release build (including Android Studio's standard flavor) also
+// produces the companion Apple APK. Debug and performance builds stay standard-only.
+project(":app") {
+    plugins.withId("com.android.application") {
+        tasks.matching { it.name == "assembleRelease" || it.name == "assembleStandardRelease" }.configureEach {
+            finalizedBy(assembleBothRelease)
         }
     }
 }

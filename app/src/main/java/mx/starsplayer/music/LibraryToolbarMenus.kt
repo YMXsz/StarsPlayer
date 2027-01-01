@@ -24,7 +24,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
 import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.glass.LocalGlassShareBackdropTone
@@ -287,23 +288,33 @@ internal fun StarsNavigationChrome(
             usePageGlassPalette = usePageGlassPalette) {
         // Divider chrome belongs to collection/search headings, not cover-led detail routes.
         // Keep the same ownership in both orientations; these routes only use the status gradient.
-        val controlBackdrop = backdrop
+        val controlBackdrop = if (tabletRootToolbarTop == null && !isPhoneLandscapeLayout())
+            io.github.neoruaa.glasmio.glass.rememberSharedToolbarBackdrop(backdrop)
+        else backdrop
         if (listSearch != null && (listSearch.active || listSearch.activation.floatValue > .001f)) {
             LibrarySearchActiveToolbar(listSearch, backdrop, controlSize, actionsEnabled && !covered && listSearch.active, listSearch.activation, toolbarTop,
                 Modifier.align(Alignment.TopCenter).offset(y = toolbarTop).padding(start = toolbarStart + sidebarLeading(), end = toolbarEnd))
         } else CompositionLocalProvider(LocalGlassBackdrop provides controlBackdrop) {
+            // Only the moving/settled boundary affects optical sampling. Do not
+            // subscribe the whole toolbar composition to every route-clock tick.
+            val controlsSettled by remember(chromeProgress, pageScroll, listSearch) {
+                derivedStateOf {
+                    (chromeProgress?.invoke() ?: 1f) >= .9995f && pageScroll?.isScrollInProgress != true &&
+                        listSearch?.placementLocked != true
+                }
+            }
             ChromeControlGroup(
                 backdrop = controlBackdrop, sharedDarkness = sharedControlDarkness, adaptive = sharedControlDarkness == null,
                 sampleKey = tab to route,
-                settled = (chromeProgress?.invoke() ?: 1f) >= .9995f && pageScroll?.isScrollInProgress != true &&
-                    listSearch?.placementLocked != true,
+                settled = controlsSettled,
                 sampleRegion = { Modifier.align(Alignment.TopEnd).offset(y = toolbarTop)
                     .padding(end = toolbarEnd).size(width = controlSize * 2 + pairGap, height = controlSize) },
             ) {
             Box(Modifier.matchParentSize().clipToBounds()) {
                 key("back-control") {
                     val backLabel = "Back"
-                    val backButton: @Composable () -> Unit = {
+                    val toolbarBlurEffects = rememberToolbarGlyphBlurEffects()
+                    val backButton: @Composable (() -> Float) -> Unit = { blurFraction ->
                         val backColors = currentChromeControlMaterial().colors
                         val openHistory: (() -> Unit)? =
                             if (actionsEnabled && backDestinations.isNotEmpty()) ({ backMenuExpanded = true }) else null
@@ -318,6 +329,7 @@ internal fun StarsNavigationChrome(
                             StarsBackButton(
                                 onClick = onBack, onLongClick = openHistory, size = controlSize, grouped = true,
                                 description = backLabel, ink = backColors.content, glyphHeight = 19.301.dp * glyphScale,
+                                glyphModifier = Modifier.toolbarGlyphBlur(toolbarBlurEffects, blurFraction),
                                 modifier = Modifier.glasmioMenuAnchor(backAnchor)
                                     .then(if (openHistory == null) Modifier else Modifier.semantics {
                                         onLongClick(backMenuLabel) { openHistory(); true }
@@ -329,17 +341,24 @@ internal fun StarsNavigationChrome(
                         IntOffset((tabletBackSides?.start ?: sidebarLeading()).roundToPx(), toolbarTop.roundToPx())
                     }.padding(start = if (tabletBackSides != null) 0.dp else toolbarStart)
                     if (chromeProgress == null) AnimatedVisibility(!root && !sidebarCategoryRoot, backPlacement,
-                        enter = fadeIn(tween(PairedPageMotionMillis, easing = androidx.compose.animation.core.Easing { StarsToolbarMotion.move(it) })) + scaleIn(tween(PairedPageMotionMillis, easing = androidx.compose.animation.core.Easing { StarsToolbarMotion.move(it) }), initialScale = .78f),
-                        exit = fadeOut(tween(PairedPageMotionMillis, easing = androidx.compose.animation.core.Easing { StarsToolbarMotion.move(it) })) + scaleOut(tween(PairedPageMotionMillis, easing = androidx.compose.animation.core.Easing { StarsToolbarMotion.move(it) }), targetScale = .78f),
+                        enter = fadeIn(tween(PairedPageMotionMillis, easing = androidx.compose.animation.core.Easing { StarsToolbarMotion.move(it) })) + scaleIn(tween(PairedPageMotionMillis, easing = androidx.compose.animation.core.Easing { StarsToolbarMotion.move(it) }), initialScale = StarsToolbarMotion.EnterButtonScale),
+                        exit = fadeOut(tween(PairedPageMotionMillis, easing = androidx.compose.animation.core.Easing { StarsToolbarMotion.move(it) })),
                     ) {
-                        backButton()
+                        val blur = transition.animateFloat(
+                            transitionSpec = { tween(PairedPageMotionMillis, easing = androidx.compose.animation.core.Easing { StarsToolbarMotion.move(it) }) },
+                            label = "back ink blur",
+                        ) { if (it == EnterExitState.Visible) 0f else 1f }
+                        backButton { blur.value }
                     } else if (!sidebarCategoryRoot && (fromRoute != tab || !root)) {
+                        val backPresence = { StarsToolbarMotion.presence(fromRoute != tab, !root, chromeProgress()) }
                         Box(backPlacement.graphicsLayer {
-                            val t = StarsToolbarMotion.presence(fromRoute != tab, !root, chromeProgress())
+                            val t = backPresence()
                             alpha = t
-                            scaleX = .78f + .22f * t
+                            scaleX = StarsToolbarMotion.buttonScale(fromRoute == tab && !root, t)
                             scaleY = scaleX
-                        }) { backButton() }
+                            outsets = if (t > 0f && t < 1f) androidx.compose.ui.graphics.LayerOutsets(24.dp, 24.dp, 24.dp, 24.dp)
+                                else androidx.compose.ui.graphics.LayerOutsets(0.dp, 0.dp, 0.dp, 0.dp)
+                        }) { backButton { StarsToolbarMotion.visibilityBlur(backPresence()) } }
                     }
                 }
 
@@ -349,6 +368,7 @@ internal fun StarsNavigationChrome(
                     if (chromeProgress != null) StarsToolbarMotion.presence(fromRoute?.let(::isPlaylistCollectionRoute) == true, playlistPage, chromeProgress())
                     else localMorePresence.value
                 } }
+                val moreBlurEffects = rememberToolbarGlyphBlurEffects()
                 val showPlaylistMore by remember(morePresence) { derivedStateOf { morePresence.value > .003f } }
                 if (showPlaylistMore) {
                     // The detached More still uses its original circular lens,
@@ -362,11 +382,11 @@ internal fun StarsNavigationChrome(
                                 .offset(y = toolbarTop).padding(end = toolbarEnd)
                                 .graphicsLayer {
                                     alpha = morePresence.value
-                                    scaleX = .78f + .22f * alpha
+                                    scaleX = StarsToolbarMotion.buttonScale(playlistPage && (chromeProgress == null || fromRoute?.let(::isPlaylistCollectionRoute) != true), alpha)
                                     scaleY = scaleX
                                 }.glasmioMenuAnchor(moreAnchor),
                         ) {
-                            StarsButtonGlyph(StarsButtonIcon.More, moreLabel, 25.dp * glyphScale, GlasmioTheme.colors.content)
+                            StarsButtonGlyph(StarsButtonIcon.More, moreLabel, 25.dp * glyphScale, GlasmioTheme.colors.content, Modifier.toolbarGlyphBlur(moreBlurEffects) { StarsToolbarMotion.visibilityBlur(morePresence.value) })
                         }
                     }
                 }

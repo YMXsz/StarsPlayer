@@ -25,7 +25,6 @@ local.properties
 
 # Packaged outputs, test fixtures and retained working backups
 /app/release/
-/appApple/release/
 *.apk
 *.aab
 *.apks

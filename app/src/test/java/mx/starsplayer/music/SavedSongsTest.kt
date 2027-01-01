@@ -34,6 +34,18 @@ class SavedSongsTest {
         assertEquals(updated, updated.addAlbum(album))
     }
 
+    @Test fun cancelCollectionAdditionClearsCheckmarkAndPreservesUnrelatedTracks() {
+        val collection = listOf(track(1, 5), track(2, 5), track(2, 5))
+        val saved = SavedSongs.decode("9,1").addAlbum(collection)
+        assertTrue(saved.containsAlbum(collection))
+        val removed = saved.removeAll(collection.map(DeviceSong::id).toSet())
+        assertEquals(listOf(9L), removed.newestFirst)
+        assertEquals(false, removed.containsAlbum(collection))
+        assertTrue(libraryAlbumLosesLastTrack(collection, saved.ids, removed.ids))
+        assertEquals(listOf(1L, 2L, 2L), collection.map(DeviceSong::id))
+        assertTrue(SavedSongs.decode(removed.addAlbum(collection).encode()).containsAlbum(collection))
+    }
+
     @Test fun showMoreIsOnlyAvailableForPartialLibraryAlbums() {
         val full = listOf(track(1), track(2), track(3))
         assertTrue(albumHasMoreTracks(true, listOf(track(1)), full))

@@ -326,7 +326,7 @@ internal fun LocalPlaylistDetail(
     search: LibraryListSearchState? = null,
     onAddMusic: () -> Unit, onAddSuggestion: (DeviceSong) -> Unit, onRefresh: () -> Unit,
     onPreview: (DeviceSong) -> Unit,
-    onPlayCollection: (Boolean) -> Unit, allAdded: Boolean, onAddAll: () -> Unit,
+    onPlayCollection: (Boolean) -> Unit, allAdded: Boolean, onAddAll: () -> Unit, onRemoveAll: () -> Unit,
     row: @Composable (DeviceSong) -> Unit,
     editable: Boolean = true, publisher: String? = null, favoriteCollection: Boolean = false,
     heroArtwork: (@Composable (Modifier) -> Unit)? = null,
@@ -366,7 +366,7 @@ internal fun LocalPlaylistDetail(
         else null
     }
     val shuffleDescription = stringResource(R.string.library_shuffle_play)
-    val saveDescription = stringResource(if (allAdded) R.string.library_added else R.string.album_save_to_library)
+    val saveDescription = stringResource(if (allAdded) R.string.menu_remove_from_library else R.string.album_save_to_library)
     val direction = LocalDensity.current
     val artProgress = albumCardArtworkReady()
     val settled by remember(artProgress) { derivedStateOf { (artProgress?.value ?: 1f) >= .9995f } }
@@ -515,7 +515,7 @@ internal fun LocalPlaylistDetail(
                 Text(name, if (phoneLandscape) Modifier else Modifier.padding(horizontal = 18.dp),
                     fontSize = if (tabletLandscape) 22.sp else if (phoneLandscape || favoriteCollection) 18.sp else 20.sp,
                     lineHeight = if (tabletLandscape) 27.sp else if (phoneLandscape || favoriteCollection) 21.sp else 23.sp,
-                    fontWeight = FontWeight.Bold, color = ink)
+                    fontWeight = FontWeight.Bold, color = ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(1.dp))
                 publisher?.let { Text(it, fontSize = if (tabletLandscape) 17.sp else 13.sp, lineHeight = if (tabletLandscape) 22.sp else 17.sp, color = muted) }
                 if (updated > 0L) Text(
@@ -540,7 +540,7 @@ internal fun LocalPlaylistDetail(
                     StarsPlaybackPill(false, Modifier.width(if (wideTabletActions) 180.dp else 134.dp).height(actionSize),
                         if (darkContents) Color.White else ink, if (darkContents && darkPage) targetGround else defaultGround, 14.dp, 5.dp, 15.sp, { onPlayCollection(false) })
                     if (!favoriteCollection || !allAdded) StarsPillButton(Modifier.size(actionSize), ink.copy(alpha = .11f),
-                        if (allAdded) null else onAddAll) {
+                        if (allAdded) onRemoveAll else onAddAll) {
                         Box(Modifier.matchParentSize().semantics { contentDescription = saveDescription })
                         SfIcon(if (allAdded) "checkmark" else "plus", null, size = if (allAdded) 15.dp else 18.dp,
                             tint = ink, weight = if (allAdded) FontWeight.Bold else FontWeight.Normal)

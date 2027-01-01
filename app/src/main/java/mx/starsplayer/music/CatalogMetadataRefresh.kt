@@ -174,9 +174,25 @@ internal class CatalogMetadataTagCache(private val context: Context) {
     }
 }
 
+/** A reliable provider row may still need optional header validation. Keep its
+ * already resolved display tags when only an embedded compilation check is due. */
+internal data class PendingCatalogVerification(
+    val row: PendingCatalogMetadata,
+    val displayTags: Boolean,
+    val compilation: CatalogCompilationRequest?,
+) {
+    fun apply(initial: DeviceSong, tags: CatalogTextTags?, embeddedCompilation: Boolean?,
+        labels: MissingMusicLabels): DeviceSong {
+        val displayed = if (displayTags && tags != null) row.display(tags, labels) else initial
+        return if (embeddedCompilation == true && !displayed.isCompilation)
+            displayed.copy(isCompilation = true) else displayed
+    }
+}
+
 internal data class CatalogMetadataSnapshot(
     val songs: List<DeviceSong>,
-    val pending: List<PendingCatalogMetadata>,
+    val pending: List<PendingCatalogVerification>,
     val tags: CatalogMetadataTagCache,
     val albums: CatalogAlbumReconciler,
+    val compilations: CompilationTagCache,
 )

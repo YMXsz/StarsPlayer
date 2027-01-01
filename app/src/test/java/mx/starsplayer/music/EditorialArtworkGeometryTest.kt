@@ -36,6 +36,21 @@ class EditorialArtworkGeometryTest {
             assertTrue(geometry.imageHeight >= geometry.blendEnd)
         }
     }
+    @Test fun tabletPortraitFeatherStartsLaterAndPreservesTheSameImageAndControlBoundary() {
+        for ((width, height, title) in listOf(834f to 1194f to 810f, 1032f to 1376f to 950f).map { Triple(it.first.first, it.first.second, it.second) }) {
+            for (special in listOf(false, true)) {
+                val aspect = if (special) .75f else 1f
+                val old = editorialArtworkGeometry(width, height, aspect, title, false, special)
+                val tablet = editorialArtworkGeometry(width, height, aspect, title, false, special, tabletPortrait = true)
+                assertEquals(old.imageWidth, tablet.imageWidth, .001f)
+                assertEquals(old.imageHeight, tablet.imageHeight, .001f)
+                assertEquals(old.blendEnd, tablet.blendEnd, .001f)
+                assertTrue(tablet.blendStart > old.blendStart)
+                assertTrue(tablet.blendStart < tablet.blendEnd)
+            }
+        }
+    }
+
     @Test fun oneReversibleViewportMovesFromFittedCardToFullBleed() {
         val geometry = editorialArtworkGeometry(360f, 800f, 1f, 448f, false)
         fun pose(t: Float) = editorialArtworkPose(geometry, 55f, 145f, 250f, 10f, 1f, false, t)

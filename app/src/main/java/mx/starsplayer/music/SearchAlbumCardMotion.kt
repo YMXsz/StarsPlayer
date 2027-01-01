@@ -120,12 +120,11 @@ internal fun Modifier.albumArtworkFinish(
 internal fun albumCoverCornerDp(start: Dp, end: Dp, progress: Float): Dp =
     start + (end - start) * progress.coerceIn(0f, 1f)
 
-// Cover-origin card transitions follow the shorter opening/return cadence.
-// The parent stays alive for the two-frame entrance preparation and final
-// artwork handoff without an extra 180ms of inactive time.
-private const val AlbumCardOpenMillis = 320
-private const val AlbumCardCloseMillis = 250
-private const val AlbumCardEnterHostMillis = AlbumCardOpenMillis + 70
+// Cover and centered-card push/pop use the same visual clock as the paired slide.
+internal const val AlbumCardOpenMillis = PairedPageMotionMillis
+internal const val AlbumCardCloseMillis = PairedPageMotionMillis
+internal const val AlbumCardEnterHostMillis = AlbumCardOpenMillis + 70
+private const val CenteredCardOpenMillis = PairedPageMotionMillis
 private val SearchCardCurve = CubicBezierEasing(.36f, .04f, .20f, 1f)
 private val AlbumReleaseCurve = CubicBezierEasing(.20f, .72f, .26f, 1f)
 
@@ -319,9 +318,9 @@ internal fun centeredCardPopTransition() =
             fadeOut(tween(AlbumCardCloseMillis, easing = SearchCardCurve)))
 
 internal fun centeredCardNavigationMotion() = NavDisplay.transitionSpec {
-    (scaleIn(tween(AlbumCardOpenMillis - 80, delayMillis = 80, easing = SearchCardCurve), initialScale = CenteredCardInitialScale) +
-        fadeIn(tween(220, easing = LinearEasing))) togetherWith
-        fadeOut(tween(AlbumCardOpenMillis), targetAlpha = .999f)
+    (scaleIn(tween(CenteredCardOpenMillis - CenteredCardOpenMillis / 4, delayMillis = CenteredCardOpenMillis / 4, easing = SearchCardCurve), initialScale = CenteredCardInitialScale) +
+        fadeIn(tween(CenteredCardOpenMillis * 220 / 320, easing = LinearEasing))) togetherWith
+        fadeOut(tween(CenteredCardOpenMillis), targetAlpha = .999f)
 } + NavDisplay.popTransitionSpec { centeredCardPopTransition() } +
     NavDisplay.predictivePopTransitionSpec { centeredCardPopTransition() }
 

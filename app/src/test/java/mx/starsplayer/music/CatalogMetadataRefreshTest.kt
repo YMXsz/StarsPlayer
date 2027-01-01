@@ -103,4 +103,30 @@ class CatalogMetadataRefreshTest {
         assertEquals(listOf(next), refreshed.upcoming)
         assertEquals(listOf(updated), refreshed.history)
     }
+    @Test fun deferredCompilationRetainsAlreadyResolvedTitleAlbumAndArtist() {
+        val initial = row().display(CatalogTextTags("Actual title", "Actual album", "Actual artist"), labels)
+        val request = CatalogCompilationRequest(indexed.id, 100, 8192, 4)
+        val verification = PendingCatalogVerification(row(), displayTags = false, compilation = request)
+        assertEquals(initial.copy(isCompilation = true), verification.apply(initial, null, true, labels))
+        assertEquals(initial, verification.apply(initial, null, false, labels))
+        assertEquals(initial, verification.apply(initial, null, null, labels))
+    }
+
+    @Test fun knownCompilationSurvivesDeferredTextCorrection() {
+        val known = indexed.copy(isCompilation = true)
+        val verified = PendingCatalogVerification(row(track = known), displayTags = true, compilation = null)
+        val updated = verified.apply(known, CatalogTextTags("Edited", "Updated"), false, labels)
+        assertTrue(updated.isCompilation)
+        assertEquals("Edited", updated.title)
+        assertEquals("Updated", updated.album)
+    }
+
+    @Test fun compilationCacheRequestRejectsUnversionedAndUnstampedFiles() {
+        val request = CatalogCompilationRequest(indexed.id, 100, 8192, 4)
+        assertEquals("version:100:8192:4:", request.fingerprint("version"))
+        assertNull(request.fingerprint(""))
+        assertNull(request.copy(generation = 0).fingerprint("version"))
+        assertNotEquals(request.fingerprint("version"), request.copy(size = 8193).fingerprint("version"))
+    }
+
 }

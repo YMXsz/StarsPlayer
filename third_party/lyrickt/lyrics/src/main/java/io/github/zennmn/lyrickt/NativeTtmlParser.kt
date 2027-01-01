@@ -10,6 +10,7 @@ import java.io.StringReader
 import kotlin.math.roundToLong
 
 private const val APPLE_NS = "http://music.apple.com/lyric-ttml-internal"
+private const val APPLE_EXT_NS = "http://itunes.apple.com/lyric-ttml-extensions"
 private const val META_NS = "http://www.w3.org/ns/ttml#metadata"
 private const val STYLING_NS = "http://www.w3.org/ns/ttml#styling"
 private const val XML_NS = "http://www.w3.org/XML/1998/namespace"
@@ -37,7 +38,9 @@ private class TtmlElement(
     val children = ArrayList<TtmlChild>()
 
     fun attr(name: String, namespace: String = "", fallback: String = ""): String =
-        attributes[AttributeName(namespace, name)]?.ifEmpty { fallback } ?: fallback
+        attributes[AttributeName(namespace, name)]?.takeIf { it.isNotEmpty() }
+            ?: (if (namespace == APPLE_NS) attributes[AttributeName(APPLE_EXT_NS, name)]?.takeIf { it.isNotEmpty() } else null)
+            ?: fallback
 
     val role: String get() = attr("role", META_NS)
     val isLineBreak: Boolean get() = name == "br" && (namespace.isEmpty() || namespace == "http://www.w3.org/ns/ttml")
@@ -201,6 +204,16 @@ private fun languageRank(candidate: String, preferred: List<String>): Int {
 private fun chooseLanguage(items: List<TtmlElement>, preferred: List<String>): TtmlElement? =
     items.maxByOrNull { languageRank(it.attr("lang", XML_NS), preferred) }
 
+/** Translation tracks are language choices, not a generic fallback. A script
+ * mismatch (e.g. Hans vs Hant) or a different language is not a match.
+ * Keep an old unlabelled single subtitle readable, but never choose it over
+ * a tagged multilingual track. */
+private fun chooseTranslationLanguage(items: List<TtmlElement>, preferred: List<String>): TtmlElement? {
+    val selected = items.maxByOrNull { languageRank(it.attr("lang", XML_NS), preferred) }
+    if (selected != null && languageRank(selected.attr("lang", XML_NS), preferred) >= 2) return selected
+    return items.singleOrNull()?.takeIf { it.attr("lang", XML_NS).isBlank() }
+}
+
 private fun replacementLanguageMatches(candidate: String, preferred: List<String>): Boolean {
     val parts = languageParts(candidate)
     if (parts.isEmpty()) return true
@@ -228,8 +241,16 @@ private fun TtmlElement.isLegacyRomanization(): Boolean {
     return parts.firstOrNull() == "und" && parts.languageScript() == "latn"
 }
 
-private fun TtmlElement?.inlineRole(role: String, preferred: List<String>): TtmlElement? =
-    chooseLanguage(this?.elements("span")?.filter { it.role == role }.orEmpty(), preferred)
+private fun TtmlElement?.inlineRole(role: String, preferred: List<String>): TtmlElement? {
+    val spans = this?.elements("span").orEmpty()
+    return when (role) {
+        "x-translation" -> chooseTranslationLanguage(
+            spans.filter { it.role == role && !it.isLegacyRomanization() }, preferred)
+        "x-roman" -> chooseLanguage(spans.filter { it.role == role }, preferred)
+            ?: chooseLanguage(spans.filter { it.role == "x-translation" && it.isLegacyRomanization() }, preferred)
+        else -> chooseLanguage(spans.filter { it.role == role }, preferred)
+    }
+}
 
 private fun String.collapseTtmlLines(): String =
     if ('\n' in this) split('\n').joinToString("\n") { it.collapseLyricSpace() } else collapseLyricSpace()
@@ -262,18 +283,66 @@ private fun TtmlElement?.wordSpans(): List<ParsedToken> {
         is TtmlElement -> if (child.isLineBreak) {
             tokens.add(ParsedToken(0, 0, "\n", whitespace = true))
         } else if (child.name == "span" && child.role.isEmpty() && !child.isRubyAnnotation) {
-            val ruby = child.rubyContainer()
-            val token = if (ruby != null) {
-                child.rubyToken(ruby).takeUnless { it.whitespace } ?: continue
-            } else {
-                val text = child.textContent(inline = true)
-                ParsedToken(parseTime(child.attr("begin", fallback = "0")), parseTime(child.attr("end", fallback = "0")), text, text.isLyricBlank())
-            }
-            tokens.add(token)
-            if (!token.whitespace) hasLyricSpan = true
+            val start = tokens.size
+            child.appendWordSpans(tokens)
+            if ((start until tokens.size).any { !tokens[it].whitespace }) hasLyricSpan = true
         } else Unit
     }
     return if (hasLyricSpan) tokens else emptyList()
+}
+
+/** Descend only a word wrapper whose Ruby or explicitly timed children carry information
+ * that would otherwise be discarded by flattening textContent(). */
+private fun TtmlElement.containsRubyBase(): Boolean =
+    rubyRole == "container" || children.any {
+        it is TtmlElement && !it.isRubyAnnotation && it.role.isEmpty() && it.containsRubyBase()
+    }
+
+private fun TtmlElement.appendWordSpans(output: MutableList<ParsedToken>, nested: Boolean = false) {
+    val ruby = rubyContainer()
+    if (ruby != null) {
+        rubyToken(ruby).takeUnless { it.whitespace }?.let(output::add)
+        return
+    }
+    val spans = children.filterIsInstance<TtmlElement>().filter {
+        it.name == "span" && it.role.isEmpty() && !it.isRubyAnnotation
+    }
+    if (spans.isNotEmpty() && (containsRubyBase() || nested && spans.any { it.explicitRubyBounds() != null })) {
+        val start = output.size
+        for (child in children) when (child) {
+            is TtmlChild.Text -> {
+                // Indenting a nested word is not a separator between its authored spans.
+                if (!(child.value.isLyricBlank() && '\n' in child.value)) {
+                    output += ParsedToken(0, 0, child.inlineText, child.value.isLyricBlank())
+                }
+            }
+            is TtmlElement -> if (child.isLineBreak) {
+                output += ParsedToken(0, 0, "\n", whitespace = true)
+            } else if (child in spans) child.appendWordSpans(output, nested = true)
+        }
+        // A timed outer word can leave one plain text segment between its timed Ruby
+        // children (often the written kana suffix). Its interval is determined by the
+        // enclosing and neighboring clocks. Never invent times for several candidates.
+        explicitRubyBounds()?.let { bounds ->
+            val significant = (start until output.size).filter { !output[it].whitespace }
+            for ((position, index) in significant.withIndex()) {
+                val token = output[index]
+                if (token.isTimed || token.ruby.isNotEmpty()) continue
+                val before = significant.getOrNull(position - 1)?.let(output::get)
+                val after = significant.getOrNull(position + 1)?.let(output::get)
+                if (before?.isTimed == false || after?.isTimed == false) continue
+                val begin = before?.end ?: bounds.first
+                val end = after?.begin ?: bounds.second
+                if (begin >= bounds.first && end <= bounds.second && end > begin) {
+                    output[index] = token.copy(begin = begin, end = end)
+                }
+            }
+        }
+        return
+    }
+    val text = textContent(inline = true)
+    output += ParsedToken(parseTime(attr("begin", fallback = "0")), parseTime(attr("end", fallback = "0")),
+        text, text.isLyricBlank())
 }
 
 private fun TtmlElement.rubyContainer(): TtmlElement? {
@@ -288,7 +357,21 @@ private fun MutableList<LyricRuby>.addRubyText(element: TtmlElement) {
     when (element.rubyRole) {
         "text" -> {
             val text = element.textContent().trimLyricSpace()
-            if (text.isNotEmpty()) add(LyricRuby(text, optionalTime(element.attr("begin")), optionalTime(element.attr("end"))))
+            val begin = optionalTime(element.attr("begin"))
+            val end = optionalTime(element.attr("end"))
+            val timedChildren = element.children.filterIsInstance<TtmlElement>().any {
+                it.explicitRubyBounds() != null
+            }
+            if (timedChildren) {
+                for (child in element.children) when (child) {
+                    is TtmlChild.Text -> child.value.trimLyricSpace().takeIf(String::isNotEmpty)?.let { add(LyricRuby(it)) }
+                    is TtmlElement -> {
+                        val part = child.textContent().trimLyricSpace()
+                        if (part.isNotEmpty() && child.rubyRole != "delimiter") add(
+                            LyricRuby(part, optionalTime(child.attr("begin")), optionalTime(child.attr("end"))))
+                    }
+                }
+            } else if (text.isNotEmpty()) add(LyricRuby(text, begin, end))
         }
         "textContainer" -> for (child in element.children) if (child is TtmlElement) addRubyText(child)
     }
@@ -300,11 +383,51 @@ private fun TtmlElement.explicitRubyBounds(): Pair<Long, Long>? {
     return if (end > begin) begin to end else null
 }
 
+private fun TtmlElement.rubyFragments(): List<LyricRuby> {
+    val children = children.filterIsInstance<TtmlElement>()
+    val bases = children.flatMap { child ->
+        when (child.rubyRole) {
+            "base" -> listOf(child)
+            "baseContainer" -> child.children.filterIsInstance<TtmlElement>().filter { it.rubyRole == "base" }
+            else -> emptyList()
+        }
+    }
+    val readings = children.flatMap { child ->
+        when (child.rubyRole) {
+            "text" -> listOf(child)
+            "textContainer" -> child.children.filterIsInstance<TtmlElement>().filter { it.rubyRole in setOf("text", "textContainer") }
+            else -> emptyList()
+        }
+    }
+    // A single base may have many timed phonetic fragments; they are not per-character
+    // annotations. Only explicit, equally numbered base and text containers are paired.
+    val baseTexts = bases.map { it.textContent(inline = true).trimLyricSpace() }
+    if (bases.size > 1 && bases.size == readings.size && baseTexts.all(String::isNotEmpty) &&
+        baseTexts.joinToString("") == textContent(inline = true).trimLyricSpace()) {
+        val groups = readings.map { reading -> buildList { addRubyText(reading) } }
+        if (groups.all { it.isNotEmpty() }) {
+            var offset = 0
+            return buildList {
+                for (i in groups.indices) {
+                    val end = offset + baseTexts[i].length
+                    val bounds = bases[i].explicitRubyBounds()
+                    val notes = groups[i]
+                    notes.forEach { note ->
+                        add(note.copy(baseStart = offset, baseEnd = end,
+                            begin = note.begin ?: bounds?.first?.takeIf { notes.size == 1 },
+                            end = note.end ?: bounds?.second?.takeIf { notes.size == 1 }))
+                    }
+                    offset = end
+                }
+            }
+        }
+    }
+    return buildList { children.forEach { addRubyText(it) } }
+}
+
 private fun TtmlElement.rubyToken(container: TtmlElement): ParsedToken {
     val text = textContent(inline = true)
-    val ruby = buildList {
-        for (child in container.children) if (child is TtmlElement) addRubyText(child)
-    }
+    val ruby = container.rubyFragments()
     val bounds = explicitRubyBounds() ?: container.takeUnless { it === this }?.explicitRubyBounds()
     if (bounds != null) return ParsedToken(bounds.first, bounds.second, text, text.isLyricBlank(), ruby = ruby)
 
@@ -391,6 +514,7 @@ private fun voice(
         text = node.textWithoutRoles(),
         tokens = node.wordSpans(),
         translation = translation?.translationText().orEmpty(),
+        translationTokens = translation.wordSpans(),
         pronunciation = romanization.textWithoutRoles(),
         pronunciationTokens = romanization.wordSpans(),
         begin = node?.attr("begin")?.let(::optionalTime),
@@ -428,7 +552,7 @@ internal suspend fun parseNativeTtml(xml: String, preferredLanguage: String, qrc
     }
     val (replacements, subtitles) = translationNodes.partition { it.attr("type") == "replacement" }
     val (legacyReadings, translations) = subtitles.partition { it.isLegacyRomanization() }
-    val translation = LocalizedRecords(chooseLanguage(translations, preferred))
+    val translation = LocalizedRecords(chooseTranslationLanguage(translations, preferred))
     val compatibleReplacements = replacements.filter { replacementLanguageMatches(it.attr("lang", XML_NS), preferred) }
     val replacement = LocalizedRecords(chooseLanguage(compatibleReplacements, preferred))
     val pronunciation = LocalizedRecords(
@@ -449,10 +573,30 @@ internal suspend fun parseNativeTtml(xml: String, preferredLanguage: String, qrc
 
     val lines = ArrayList<ParsedLine>()
     var hasLyricSection = false
-    val sections = body.elements("div").mapIndexed { sectionIndex, section ->
+    // Some AMLL documents place <p> directly under <body>; nested sections may mix
+    // paragraph groups and divisions. Visit them in authored order.
+    val groups = ArrayList<Pair<TtmlElement, List<TtmlElement>>>()
+    fun collectSections(container: TtmlElement) {
+        val start = groups.size
+        var paragraphs = ArrayList<TtmlElement>()
+        fun flush() {
+            if (paragraphs.isNotEmpty()) {
+                groups += container to paragraphs
+                paragraphs = ArrayList()
+            }
+        }
+        for (child in container.children) if (child is TtmlElement) when (child.name) {
+            "p" -> paragraphs += child
+            "div" -> { flush(); collectSections(child) }
+        }
+        flush()
+        if (groups.size == start && container.name == "div") groups += container to emptyList()
+    }
+    collectSections(body)
+    val sections = groups.mapIndexed { sectionIndex, (section, paragraphs) ->
         val sectionBegin = parseTime(section.attr("begin", fallback = "0"))
         val sectionEnd = parseTime(section.attr("end", fallback = "0"))
-        val sectionLines = section.elements("p").mapIndexed { lineIndex, paragraph ->
+        val sectionLines = paragraphs.mapIndexed { lineIndex, paragraph ->
             context.ensureActive()
             val rawBegin = paragraph.attr("begin")
             val rawEnd = paragraph.attr("end")
@@ -487,6 +631,7 @@ internal suspend fun parseNativeTtml(xml: String, preferredLanguage: String, qrc
             background.pronunciation = unwrapBackingText(background.pronunciation)
             background.pronunciationTokens = unwrapBackingTokens(background.pronunciationTokens)
             background.translation = unwrapBackingText(background.translation)
+            background.translationTokens = unwrapBackingTokens(background.translationTokens)
             if (background.text.isNotEmpty() && backgroundTranslations.isEmpty() && background.translation.isEmpty()) {
                 finalLyricParenthesisGroup(main.translation)?.let { group ->
                     val mainText = main.translation.substring(0, group.first).trimLyricSpace()
@@ -504,11 +649,15 @@ internal suspend fun parseNativeTtml(xml: String, preferredLanguage: String, qrc
         if (!hasLyricSection) {
             hasLyricSection = sectionLines.any { it.main.hasLyricContent() || it.background.hasLyricContent() }
         }
-        ParsedSection(sectionBegin, sectionEnd, section.attr("songPart", APPLE_NS, "Verse").lowercase(), sectionLines)
+        ParsedSection(sectionBegin, sectionEnd, section.attr("song-part", APPLE_NS).ifEmpty { section.attr("songPart", APPLE_NS, "Verse") }.lowercase(), sectionLines)
     }
-    val timing = root.attr("timing", APPLE_NS).ifEmpty {
-        when {
-            lines.any { line -> line.main.tokens.any { !it.whitespace } || line.background.tokens.any { !it.whitespace } } -> "Word"
+    val timing = when (root.attr("timing", APPLE_NS).trimLyricSpace().lowercase()) {
+        "word" -> "Word"
+        "line" -> "Line"
+        "none" -> "None"
+        else -> when {
+            lines.any { line -> line.main.tokens.any { !it.whitespace && it.isTimed } ||
+                line.background.tokens.any { !it.whitespace && it.isTimed } } -> "Word"
             lines.any { it.begin != 0L || it.end != 0L } -> "Line"
             else -> "None"
         }

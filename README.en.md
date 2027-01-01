@@ -10,11 +10,20 @@ An Apple Music-inspired Android music player focused on visual experience, word-
 
 `Android 12+` · `Kotlin` · `Jetpack Compose` · `0.1.0-beta.1`
 
-[简体中文](README.md) · [Features](#features) · [Build](#build)
+[简体中文](README.md) · [Download](#download) · [Features](#features) · [Build](#build)
 
 </div>
 
-> Stars Player is currently in beta development and has not been officially released. It is an independent project, not affiliated with Apple or an Apple Music client.
+> Stars Player is a public beta, not a stable release. It is an independent project, not affiliated with Apple or an Apple Music client.
+
+## Download
+
+**[Download Stars Player 0.1.0-beta.1](https://github.com/YMXsz/StarsPlayer/releases/tag/v0.1.0-beta.1)**
+
+- Requires Android 12 (API 31) or newer.
+- Choose `arm64-v8a` for most Android phones and tablets, or `universal` if uncertain.
+- Other ABI builds are available for compatible devices and emulators. Only the standard application package `mx.starsplayer.music` is distributed.
+- This is the first public beta. Report device-specific display, performance or compatibility issues via [Issues](https://github.com/YMXsz/StarsPlayer/issues). Include your device, OS version, and reproduction steps; remove private information from screenshots.
 
 ## Screenshots
 
@@ -52,7 +61,7 @@ Requirements: Android Studio, Android API 37 (minor API 1), Java 25 Gradle daemo
 .\gradlew.bat :app:testDebugUnitTest :lyrics:testDebugUnitTest
 ```
 
-The standard application is `mx.starsplayer.music`. A package-name compatibility variant, `com.apple.android.music`, shares the same source and may conflict with another app with that package name. Both release builds are gathered in `build/outputs/apk/bothRelease`; signing is configured separately.
+The standard application is `mx.starsplayer.music`. A package-name compatibility variant, `com.apple.android.music`, is a release-only product flavor of the same app module, and may conflict with another app with that package name. Standard builds retain arm64-v8a, armeabi-v7a, x86_64, x86 and universal APKs; Apple builds only the arm64-v8a APK. Normal Release builds also create the Apple companion. Both release builds are gathered in `build/outputs/apk/bothRelease`; signing is configured separately.
 
 The default lyrics engine is the maintained LyricKt implementation under `third_party/lyrickt` (`stars.lyricsEngine=legacy`). Experimental upstream checkouts, generated APKs, device tooling and signing/SDK configuration are excluded.
 
@@ -62,9 +71,10 @@ The default lyrics engine is the maintained LyricKt implementation under `third_
 - [LyricKt](https://github.com/Zennmn/LyricKt)
 - [AMLL](https://github.com/amll-dev/applemusic-like-lyrics)
 - [MelismaKit](https://github.com/kmgcc/melismakit)
-- Glasmio UI, icons and glass modules.
+- [Glasmio](https://github.com/NEORUAA/Glasmio) and [SFCompose](https://github.com/Nevodev/SFCompose) — glass UI and symbol rendering.
+- [Lyricify Backgrounds](https://github.com/WXRIW/Lyricify-Backgrounds) and [Pear Wall](https://github.com/Nevodev/Pear-Wall) — background adaptations.
 
-See the [third-party notices](third_party/lyrickt/THIRD_PARTY_NOTICES.md), [LyricKt license](third_party/lyrickt/LICENSE) and individual component/asset license files. Third-party components retain their respective licenses. This repository description does not grant a new license for Stars Player's own code.
+See the [third-party notices](third_party/lyrickt/THIRD_PARTY_NOTICES.md), [LyricKt license](third_party/lyrickt/LICENSE) and individual component/asset license files. Third-party components retain their respective licenses. Stars Player source code is licensed under [GNU AGPL-3.0-only](LICENSE). Third-party assets retain their respective terms. See the [complete third-party notices](THIRD_PARTY_NOTICES.md). The project license does not grant separate rights to Apple or other third-party icons, trademarks or visual assets.
 
 ---
 

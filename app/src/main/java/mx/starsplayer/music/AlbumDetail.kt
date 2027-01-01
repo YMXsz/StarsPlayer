@@ -59,6 +59,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -306,6 +309,9 @@ internal fun AlbumDetail(
     contentEdgePullPx: Float,
     entryMetadata: AlbumDetailMetadata,
     onAddAlbum: () -> Unit,
+    onRemoveAlbum: () -> Unit,
+    artistLinks: List<AlbumArtistLink>,
+    onOpenArtist: (HubGroup) -> Unit,
     curatedArtwork: (@Composable () -> Unit)? = null,
     entrySurface: Color? = null,
     mediaRevision: Int = 0,
@@ -476,11 +482,30 @@ internal fun AlbumDetail(
         @Composable fun Title() {
             MixedMusicText(album.title, Modifier.fillMaxWidth().semantics { heading() }, color = ink, fontSize = if (tabletLandscape) 22.sp else if (phoneLandscape) 18.sp else 20.sp,
                 fontWeight = FontWeight.ExtraBold, textAlign = titleAlignment, lineHeight = if (tabletLandscape) 27.sp else if (phoneLandscape) 22.sp else 25.sp,
-                maxLines = if (phoneLandscape) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+                maxLines = if (phoneLandscape) 2 else 3, overflow = TextOverflow.Ellipsis)
             if (album.subtitle.isNotBlank()) {
-                MixedMusicText(album.subtitle, Modifier.padding(top = 3.dp), color = artistInk, 
+                val openArtist by rememberUpdatedState(onOpenArtist)
+                val artistCredit = remember(album.subtitle, artistLinks, artistInk) {
+                    buildAnnotatedString {
+                        append(album.subtitle)
+                        for (link in artistLinks) {
+                            addLink(
+                                LinkAnnotation.Clickable(
+                                    tag = link.artist.route,
+                                    styles = TextLinkStyles(
+                                        style = SpanStyle(color = artistInk, textDecoration = TextDecoration.None),
+                                        pressedStyle = SpanStyle(color = artistInk.copy(alpha = .55f)),
+                                    ),
+                                    linkInteractionListener = { openArtist(link.artist) },
+                                ),
+                                link.start, link.end,
+                            )
+                        }
+                    }
+                }
+                Text(artistCredit, Modifier.padding(top = 3.dp), color = artistInk,
                     fontSize = 17.sp, fontWeight = FontWeight.Normal, lineHeight = 22.sp,
-                    textAlign = titleAlignment, maxLines = if (phoneLandscape) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+                    textAlign = titleAlignment, maxLines = if (phoneLandscape) 1 else 3, overflow = TextOverflow.Ellipsis)
             }
             if (metadata.isNotEmpty()) Text(metadata, Modifier.padding(top = 4.dp).readAlbumTimeAs(metadataLabel),
                 color = muted, fontSize = if (tabletLandscape) 13.sp else if (phoneLandscape) 11.sp else 10.sp, fontWeight = FontWeight.Medium, textAlign = titleAlignment,
@@ -506,9 +531,9 @@ internal fun AlbumDetail(
                 StarsPlaybackPill(false,
                     Modifier.width(if (wideTabletActions) 180.dp else if (phoneLandscape) 132.dp else 134.dp).height(actionSize),
                     if (dark) Color.White else Color.Black, ground, 14.dp, 5.dp, 15.sp, { onPlay(tracks, false) })
-                val addLabel = stringResource(if (albumAdded) R.string.library_added else R.string.album_save_to_library)
+                val addLabel = stringResource(if (albumAdded) R.string.menu_remove_from_library else R.string.album_save_to_library)
                 StarsPillButton(Modifier.size(actionSize), secondaryFill,
-                    if (albumAdded) null else onAddAlbum) {
+                    if (albumAdded) onRemoveAlbum else onAddAlbum) {
                     Box(Modifier.matchParentSize().semantics { contentDescription = addLabel })
                     Crossfade(targetState = albumAdded, animationSpec = tween(180), label = "album-library-icon") { added ->
                         if (added) SfIcon("checkmark", null, size = 15.dp, tint = ink, weight = FontWeight.Bold)

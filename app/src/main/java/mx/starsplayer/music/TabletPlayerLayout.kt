@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.lerp
 // the body and independently rendered scroll indicator share that viewport.
 internal val TabletPlayerToolLaneHeight = 52.dp
 internal val TabletPlayerToolTouch = 48.dp
+internal val PlayerLyricsAnnotationFace = 33.dp
 internal val TabletPlayerPanelBottomFade = 50.dp
 // Keep the initial Continue Playing heading in its existing position inside
 // the queue, rather than shortening the actual scroll viewport.
@@ -79,11 +80,14 @@ internal class TabletSongLayout(
     // Reserve at least the five 48dp transport hit targets, then allow the
     // artwork to fill the real remaining height. Leave a usable detail lane
     // even in narrow desktop/tablet windows; it owns all leftover width.
-    private val lanePadding = 16.dp
+    // Match the two external foreground edges while keeping the existing inter-column gap.
+    private val outerMargin = 24.dp
+    private val innerMargin = 16.dp
+    private val songLanePadding = outerMargin + innerMargin
     private val minimumControlsWidth = 48.dp * 5
-    private val maximumSongWidth = (availableWidth - lanePadding * 2 - 4.dp - PlayerPanelShortcutFace / 2 -
+    private val maximumSongWidth = (availableWidth - songLanePadding - 4.dp - PlayerPanelShortcutFace / 2 -
         320.dp).coerceAtLeast(minimumControlsWidth)
-        .coerceAtMost((availableWidth - lanePadding * 2 - 4.dp - PlayerPanelShortcutFace / 2 - 1.dp).coerceAtLeast(1.dp))
+        .coerceAtMost((availableWidth - songLanePadding - 4.dp - PlayerPanelShortcutFace / 2 - 1.dp).coerceAtLeast(1.dp))
     // A more square, larger tablet should reveal additional detail content,
     // rather than let its taller viewport consume nearly half the safe width.
     // This is only an artwork ceiling; the listening pane still hugs its
@@ -91,7 +95,7 @@ internal class TabletSongLayout(
     private val maximumCoverWidth = minOf(maximumSongWidth, availableWidth * .44f)
     val coverSize = minOf(maximumCoverWidth, maximumCover)
     val songWidth = maxOf(coverSize, minOf(minimumControlsWidth, maximumSongWidth))
-    val split = left + lanePadding * 2 + songWidth
+    val split = left + songLanePadding + songWidth
     // Preserve the top artwork gap and use any width-limited spare height
     // as modest spacing between existing controls, rather than a blank top/bottom.
     val coverTop = coverMinTop
@@ -113,7 +117,7 @@ internal class TabletSongLayout(
     val detailRightInset = PlayerPanelShortcutFace / 2
     val detailWidth = (right - detailLeft - detailRightInset).coerceAtLeast(1.dp)
     val detailViewportWidth = detailWidth + detailRightInset
-    val detailInset = 24.dp
+    val detailInset = outerMargin
     // Keep the three bottom shortcuts inside the same two foreground lanes
     // as the split listening/lyrics/queue layout. Even when the artwork is
     // centred or full-bleed, use these resting split edges, not its animated
@@ -132,32 +136,37 @@ internal class TabletSongLayout(
     val lyricTop = coverTop
     val lyricBottom = detailBottom
     val lyricCenter = (coverTop + coverSize / 2 - lyricTop).coerceIn(0.dp, (lyricBottom - lyricTop).coerceAtLeast(1.dp))
-    val annotationLeft = right - detailRightInset - detailInset - 33.dp
+    // Annotation and queue shortcuts share the same visual centre, not the queue content edge.
+    val annotationLeft = toolRight - TabletPlayerToolTouch / 2 - PlayerLyricsAnnotationFace / 2
 
     fun columnLeft(pane: Float) = centredLeft(songWidth, pane)
     fun artworkLeft(pane: Float, size: Dp = coverSize) = centredLeft(size, pane)
     private val ordinaryArtworkMaximum = tabletArtworkBounceMaximum(
         coverSize, coverTop, titleTop, sheetHandleTop + 4.dp + 8.dp,
-        songWidth + lanePadding,
+        songWidth + innerMargin,
     )
     fun ordinaryArtworkScale(pausedFraction: Float) = 1f - .25f *
         tabletArtworkFraction(pausedFraction, coverSize, coverSize * .75f, ordinaryArtworkMaximum)
     fun centredLeft(content: Dp, pane: Float): Dp {
         val centered = left + (availableWidth - content) / 2
-        val withDetail = left + (split - left - content) / 2
+        val withDetail = left + outerMargin + (songWidth - content) / 2
         return lerp(centered, withDetail, pane.coerceIn(0f, 1f))
     }
 
     /** The artwork has its own actual shape and its colour field fills the
      * full display, even when the listening column moves beside lyrics. */
     fun editorialFrame(aspect: Float, staticManual: Boolean = false): TabletEditorialFrame {
-        // Arbitrary square still artwork is our full-screen setting, not the
-        // smaller editorial-video frame. Use the entire listening pane, and
-        // retain this same square when it moves from center beside lyrics.
+        // Grow the square beyond the listening lane when its panel is closed.
+        // Controls retain their existing safe-area geometry. Expanded artwork
+        // acts as a background and can reach the physical screen edge.
         if (staticManual && kotlin.math.abs(aspect - 1f) <= .015f) {
-            val w = (split - left).coerceAtLeast(1.dp)
+            val w = split.coerceAtLeast(1.dp)
+            val centered = maxOf(w, minOf(availableWidth * .58f, titleTop * 1.12f))
+                .coerceAtMost(availableWidth)
             return TabletEditorialFrame(w, w, 0.dp, minOf(titleTop, w),
-                left + (availableWidth - w) / 2, left, staticFullBleed = true)
+                left + (availableWidth - centered) / 2, 0.dp, staticFullBleed = true,
+                centeredWidth = centered, centeredHeight = centered,
+                centeredVisibleHeight = minOf(centered, titleTop + centered * .035f))
         }
         val portrait = tabletEditorialIsPortrait(aspect)
         val w = if (portrait) minOf(availableWidth * .403f, height * .58f, split - left) else coverSize

@@ -116,12 +116,48 @@ class StarsToolbarMotionTest {
         val waiting = io.github.neoruaa.glasmio.scaffold.GlasmioNavigationFrame(1, "libraryArtist", "libraryArtist")
         val moving = waiting.copy(toEntryKey = "artist",
             phase = io.github.neoruaa.glasmio.scaffold.GlasmioNavigationPhase.Settling,
-            playTimeNanos = 190_000_000L)
+            playTimeNanos = PairedPageMotionMillis * 500_000L)
         assertEquals(0f, StarsToolbarMotion.routeProgress(waiting, "libraryArtist", "artist"))
         assertEquals(.5f, StarsToolbarMotion.routeProgress(moving, "libraryArtist", "artist"), .0001f)
         assertEquals(1f, StarsToolbarMotion.routeProgress(moving.copy(
             phase = io.github.neoruaa.glasmio.scaffold.GlasmioNavigationPhase.Idle), "libraryArtist", "artist"))
     }
+    @Test fun enteringShrinksButExitLeavesScalingToPressPhysics() {
+        val hidden = browse.actions
+        val shown = songs.actions
+        val size = StarsToolbarMotion::buttonScale
+        assertEquals(1.12f, size(true, 0f), .0001f)
+        assertEquals(1f, size(true, 1f), .0001f)
+        var incomingPrevious = size(true, 0f)
+        for (i in 1..100) {
+            val t = i / 100f
+            val incoming = StarsToolbarMotion.present(hidden, shown, t)
+            val outgoing = StarsToolbarMotion.present(shown, hidden, t)
+            assertTrue(size(true, incoming) <= incomingPrevious)
+            assertEquals(1f, size(false, outgoing), .0001f)
+            assertEquals(1f - incoming, StarsToolbarMotion.glyphBlur(hidden, shown, t), .0001f)
+            assertEquals(1f - outgoing, StarsToolbarMotion.glyphBlur(shown, hidden, t), .0001f)
+            incomingPrevious = size(true, incoming)
+        }
+        assertEquals(1f, size(false, StarsToolbarMotion.present(library.actions, songs.actions, .5f)), .0001f)
+    }
+
+    @Test fun rightCapsuleStaysPresentWhileInkBlursAndOutlineSwells() {
+        val from = library.actions
+        val to = songs.actions
+        assertEquals(1f, StarsToolbarMotion.present(from, to, .5f))
+        assertEquals(1f, StarsToolbarMotion.swell(from, to, 0f))
+        assertEquals(1.155f, StarsToolbarMotion.swell(from, to, .5f), .0001f)
+        assertTrue(StarsToolbarMotion.swell(from, to, .01f) < 1.0002f)
+        assertTrue(StarsToolbarMotion.swell(from, to, .99f) < 1.0002f)
+        assertEquals(StarsToolbarMotion.swell(from, to, .2f), StarsToolbarMotion.swell(from, to, .8f), .0001f)
+        assertEquals(1f, StarsToolbarMotion.swell(from, to, 1f))
+        assertEquals(0f, StarsToolbarMotion.glyphBlur(from, to, 0f))
+        assertTrue(StarsToolbarMotion.glyphBlur(from, to, .5f) > .95f)
+        assertEquals(0f, StarsToolbarMotion.glyphBlur(from, to, 1f))
+        assertEquals(0f, StarsToolbarMotion.glyphBlur(from, from, .5f))
+    }
+
     @Test fun pairedEntryAndExitUseComplementaryProgress() {
         for (i in 0..100) {
             val t = i / 100f

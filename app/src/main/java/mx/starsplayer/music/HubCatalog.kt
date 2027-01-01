@@ -31,7 +31,57 @@ internal data class HubGroup(
     val tracks: List<DeviceSong>,
 )
 
+/** Preserve the displayed credit and link only complete names that resolve to real artist pages. */
+internal data class AlbumArtistLink(val start: Int, val end: Int, val artist: HubGroup)
+
+private val albumCreditSeparators = Regex("""[,\uFF0C\u3001;\uFF1B/&\uFF06\u0000]+""")
+
+internal fun albumArtistLinks(album: HubGroup, catalog: HubCatalog): List<AlbumArtistLink> {
+    val credit = album.subtitle
+    if (knownMusicMetadata(credit) == null || credit == album.cover.missingLabels.artist ||
+        isCompilationAlbumArtist(credit)) return emptyList()
+    // Try the longest complete credit first: a genuine band name may contain "&" or ",".
+    val separators = albumCreditSeparators.findAll(credit).toList()
+    return buildList {
+        var first = 0
+        while (first <= separators.size) {
+            val rawStart = if (first == 0) 0 else separators[first - 1].range.last + 1
+            val start = (rawStart until credit.length).firstOrNull { !credit[it].isWhitespace() } ?: break
+            var matched = false
+            for (last in separators.size downTo first) {
+                val rawEnd = if (last == separators.size) credit.length else separators[last].range.first
+                if (rawEnd <= start) continue
+                val end = rawEnd - credit.substring(start, rawEnd).takeLastWhile(Char::isWhitespace).length
+                if (end <= start) continue
+                val name = credit.substring(start, end)
+                val artist = catalog.groups["hubArtist:" + name.lowercase(Locale.ROOT)] ?: continue
+                add(AlbumArtistLink(start, end, artist))
+                first = last + 1
+                matched = true
+                break
+            }
+            if (!matched) first++
+        }
+    }
+}
+
 internal data class SongMenuDestinations(val album: HubGroup? = null, val artists: List<HubGroup> = emptyList())
+
+/** The menu belongs to the row's page, not the tab through which the user reached it. */
+internal enum class SongMenuPage { ExternalList, CollectionDetail, LibraryList }
+
+internal fun songMenuPage(route: String, libraryContext: Boolean = false): SongMenuPage {
+    val content = albumContentRoute(route)
+    val artist = artistSongsContentRoute(content)
+    return when {
+        isAlbumRoute(route) || isPlaylistDetailRoute(route) || isHomeRecommendationRoute(content) ||
+            isLibraryRecommendationRoute(content) || HubShelf.byRoute[content] in browseChartShelves ->
+            SongMenuPage.CollectionDetail
+        isFullArtistDetail(artist) -> SongMenuPage.ExternalList
+        libraryContext || content.startsWith("library") || isLibraryArtistDetail(artist) -> SongMenuPage.LibraryList
+        else -> SongMenuPage.ExternalList
+    }
+}
 
 internal class HubCatalog(val songs: List<DeviceSong>) {
     val newest = songs.sortedWith(compareByDescending<DeviceSong> { it.dateAdded }.thenByDescending { it.id })
@@ -87,11 +137,17 @@ internal class HubCatalog(val songs: List<DeviceSong>) {
         return SongMenuDestinations(album, artists)
     }
 
-    fun songMenuDestinations(song: DeviceSong, currentRoute: String): SongMenuDestinations {
+    fun songMenuDestinations(
+        song: DeviceSong,
+        currentRoute: String,
+        page: SongMenuPage = songMenuPage(currentRoute),
+    ): SongMenuDestinations {
         val currentAlbum = albumContentRoute(currentRoute).let { groups[it]?.route ?: it }
         val currentArtist = artistContentRoute(artistSongsContentRoute(currentRoute))
         val album = song.hubAlbumRoute().takeUnless { song.albumTitleMissing || it == currentAlbum }?.let(groups::get)
-        return SongMenuDestinations(album, creditedArtists(song).filterNot { it.route == currentArtist })
+        val artists = if (page == SongMenuPage.ExternalList) creditedArtists(song).filterNot { it.route == currentArtist }
+            else emptyList()
+        return SongMenuDestinations(album, artists)
     }
 
     val newestAlbums = newest.asSequence().mapNotNull { groups[it.hubAlbumRoute()] }

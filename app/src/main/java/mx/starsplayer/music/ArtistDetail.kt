@@ -260,7 +260,7 @@ internal fun ArtistDetail(
     inLibrary: Boolean, liked: Boolean, savedIds: Set<Long>, modifier: Modifier, avatar: Uri? = null,
     libraryGrid: Boolean = true,
     onOpen: (String) -> Unit, onPlay: (List<DeviceSong>, Boolean) -> Unit,
-    onFavorite: () -> Unit, onAddAlbum: (HubGroup) -> Unit,
+    onFavorite: () -> Unit, onAddAlbum: (HubGroup) -> Unit, onRemoveAlbum: (HubGroup) -> Unit,
     mediaRevision: Int, alertBackdrop: io.github.neoruaa.glasmio.glass.render.Backdrop,
     row: @Composable (DeviceSong, List<DeviceSong>, Dp?, Boolean) -> Unit,
 ) {
@@ -394,8 +394,8 @@ internal fun ArtistDetail(
                             featured.tracks.size, featured.tracks.size), color = Color.White, fontSize = 12.sp)
                         Box(Modifier.padding(top = 6.dp)) {
                             ArtistHeroButton(if (added) "checkmark" else "plus",
-                                if (added) R.string.library_added else R.string.album_save_to_library,
-                                28.dp, enabled = !added, onClick = { onAddAlbum(featured) })
+                                if (added) R.string.menu_remove_from_library else R.string.album_save_to_library,
+                                28.dp, enabled = featured.tracks.isNotEmpty(), onClick = { if (added) onRemoveAlbum(featured) else onAddAlbum(featured) })
                         }
                     }
                 }
@@ -415,8 +415,8 @@ internal fun ArtistDetail(
                         featured.tracks.size, featured.tracks.size), color = Color.White.copy(alpha = .74f), fontSize = 13.sp)
                 }
                 ArtistHeroButton(if (added) "checkmark" else "plus",
-                    if (added) R.string.library_added else R.string.album_save_to_library,
-                    32.dp, enabled = !added, onClick = { onAddAlbum(featured) })
+                    if (added) R.string.menu_remove_from_library else R.string.album_save_to_library,
+                    32.dp, enabled = featured.tracks.isNotEmpty(), onClick = { if (added) onRemoveAlbum(featured) else onAddAlbum(featured) })
             }
         }
         val heroHeight = if (tabletLandscape) (phoneLandscapeViewportHeight() * .44f).coerceIn(260.dp, 480.dp)
@@ -569,7 +569,8 @@ internal fun ArtistDetail(
                                 MixedMusicText(artist.title, Modifier.fillMaxWidth()
                                     .onLayoutRectChanged(debounceMillis = 0) { titleTop.intValue = it.positionInRoot.y }
                                     .padding(horizontal = 18.dp).semantics { heading() }, color = Color.White,
-                                    textAlign = TextAlign.Center, fontWeight = FontWeight.ExtraBold, fontSize = 27.sp)
+                                    textAlign = TextAlign.Center, fontWeight = FontWeight.ExtraBold, fontSize = 27.sp,
+                                    maxLines = 3, overflow = TextOverflow.Ellipsis)
                             }
                             item("artist-controls") { ArtistControls(false) }
                             if (featured != null) item("artist-latest-album") { FeaturedAlbum(featured) }

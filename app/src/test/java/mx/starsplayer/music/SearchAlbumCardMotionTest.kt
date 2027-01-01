@@ -7,6 +7,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class SearchAlbumCardMotionTest {
+    @Test fun coverOriginOpeningHasTimeToLandBeforeHostRetires() {
+        assertEquals(PairedPageMotionMillis, AlbumCardOpenMillis)
+        assertEquals(PairedPageMotionMillis, AlbumCardCloseMillis)
+        assertEquals(70, AlbumCardEnterHostMillis - AlbumCardOpenMillis)
+    }
     @Test fun centeredCardIntentIsOneShotAndTabSpecific() {
         val motion = AlbumCardMotion()
         motion.requestCentered("hubGenre:rock")

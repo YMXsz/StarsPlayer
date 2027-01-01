@@ -49,6 +49,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.RenderEffect as ComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -551,11 +552,12 @@ fun GlasmioToolbarActionHost(
     separationProgress: Float? = null,
     presentationBounds: (() -> Rect)? = null,
     presentationTransform: (() -> ToolbarActionTransform)? = null,
+    foregroundRenderEffect: (() -> ComposeRenderEffect?)? = null,
     content: @Composable () -> Unit,
 ) {
     val latestContent = rememberUpdatedState(content)
     val retainedContent = remember { movableContentOf { latestContent.value() } }
-    GlasmioToolbarActionHostRender(modifier, style, separationProgress, presentationBounds, presentationTransform) {
+    GlasmioToolbarActionHostRender(modifier, style, separationProgress, presentationBounds, presentationTransform, foregroundRenderEffect) {
         retainedContent()
     }
 }
@@ -567,6 +569,7 @@ private fun GlasmioToolbarActionHostRender(
     separationProgress: Float?,
     presentationBounds: (() -> Rect)?,
     presentationTransform: (() -> ToolbarActionTransform)?,
+    foregroundRenderEffect: (() -> ComposeRenderEffect?)?,
     content: @Composable () -> Unit,
 ) {
     val appearance = LocalGlassAppearance.current
@@ -701,6 +704,10 @@ private fun GlasmioToolbarActionHostRender(
                         // Child layers retain their opacity for the outgoing portal. Suppress
                         // the original glyphs only in this final draw, after recording them.
                         foregroundLayer.record { this@drawWithContent.drawContent() }
+                        // The ink is already recorded in this shared layer. Blur it once,
+                        // not once per independently composited action.
+                        val effect = foregroundRenderEffect?.invoke()
+                        if (foregroundLayer.renderEffect != effect) foregroundLayer.renderEffect = effect
                         group.markForegroundRecorded()
                         val hidden = group.foregroundOcclusionPath()
                         if (hidden == null) drawLayer(foregroundLayer)

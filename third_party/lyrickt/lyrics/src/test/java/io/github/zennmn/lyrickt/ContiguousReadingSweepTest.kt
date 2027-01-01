@@ -493,6 +493,30 @@ class ContiguousReadingSweepTest {
     }
 
     @Test
+    fun rubyWithRepeatedWrittenKanaCentersOnItsHanBaseInsteadOfWord() {
+        val token = LyricToken(1_000L, 2_500L, "\u5b66\u3076", pronunciation = "manabu", ruby = listOf(
+            LyricRuby("\u307e\u306a", 1_000L, 2_000L), LyricRuby("\u3076", 2_000L, 2_500L),
+        ))
+        for (layout in InlinePronunciationLayout.entries) {
+            val row = inlineRow(LyricLine(1_000L, 2_500L, LyricVoice(tokens = listOf(token))), layout)
+            val block = row.blocks().first { field(it, "motionRuby") == true }
+            val base = row.blocks().first { field(it, "text") == token.text }
+            val rubyLayout = field(block, "layout") as StaticLayout
+            val baseLayout = field(base, "layout") as StaticLayout
+            assertEquals("\u307e\u306a", rubyLayout.text.toString())
+            val baseCenter = field(base, "x") as Float +
+                (baseLayout.getPrimaryHorizontal(0) + baseLayout.getPrimaryHorizontal(1)) / 2f *
+                (field(base, "scaleX") as Float)
+            val rubyCenter = field(block, "x") as Float + rubyLayout.width / 2f * (field(block, "scaleX") as Float)
+            assertEquals(baseCenter, rubyCenter, 1f)
+            assertNotNull(row.sweepTrack())
+            assertEquals(1_000L, token.ruby.first().begin)
+            assertEquals(2_500L, token.ruby.last().end)
+        }
+    }
+
+
+    @Test
     fun separatedKanaReadingsKeepUntimedTokensInTextOrder() {
         val longReading = "あいうえおかきくけこ".repeat(3)
         val rubyText = "まんなか"
